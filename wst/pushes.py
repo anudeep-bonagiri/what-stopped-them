@@ -1,0 +1,121 @@
+"""The core rules: when a push reaches a site, what the defence did just before, what happened next.
+
+Everything here is plain functions over round records, so it can be tested without any data.
+Distances are game units (1 unit = 1 cm).
+"""
+import math
+
+ARRIVE_RADIUS = 2200   # a push "arrives" when enough attackers stand this close to a site centre
+ARRIVE_COUNT = 3       # how many living attackers make a push
+RESPONSE_RADIUS = 4000  # defender casts this close to the site count as a response to the push
+RESPONSE_WINDOW = 10   # seconds before arrival that count as "just before"
+BUCKET = 10            # arrival times are grouped in 10 second steps
+FULL_BUY = 19500       # attacker team loadout value at the barrier drop, 3,900 per player
+
+
+def near(xy, centre, radius):
+    return math.hypot(xy[0] - centre[0], xy[1] - centre[1]) <= radius
+
+
+def attackers_at(pos, side_of, centre, radius=ARRIVE_RADIUS):
+    return sum(1 for pid, xy in pos.items() if side_of.get(pid) == "attacker" and near(xy, centre, radius))
+
+
+def find_push(rnd, sites):
+    """First moment ARRIVE_COUNT living attackers stand inside one site's radius. Returns (site, t) or None."""
+    stop = rnd["plant"]["t"] if rnd.get("plant") else None
+    for t, pos in rnd["samples"]:
+        if t < 0:
+            continue
+        if stop is not None and t > stop:
+            break
+        best = max(sites, key=lambda s: attackers_at(pos, rnd["side_of"], sites[s]))
+        if attackers_at(pos, rnd["side_of"], sites[best]) >= ARRIVE_COUNT:
+            return best, t
+    return None
+
+
+def nearest_site(xy, sites):
+    return min(sites, key=lambda s: math.hypot(xy[0] - sites[s][0], xy[1] - sites[s][1]))
+
+
+def responses(rnd, site_xy, t_arrive):
+    """Abilities defenders cast near the site in the seconds before the push arrived. Caster position only."""
+    out = set()
+    for c in rnd["casts"]:
+        if c["side"] != "defender":
+            continue
+        if t_arrive - RESPONSE_WINDOW <= c["t"] < t_arrive and near((c["x"], c["y"]), site_xy, RESPONSE_RADIUS):
+            out.add(c["ability"])
+    return sorted(out)
+
+
+def outcome(rnd, site, t_arrive, sites):
+    """planted: spike went down on this site. turned_back: the group showed up at another site, or planted there.
+    held: neither, the push ended at this site without a plant."""
+    plant = rnd.get("plant")
+    if plant:
+        return "planted" if nearest_site((plant["x"], plant["y"]), sites) == site else "turned_back"
+    for t, pos in rnd["samples"]:
+        if t <= t_arrive:
+            continue
+        for other, centre in sites.items():
+            if other != site and attackers_at(pos, rnd["side_of"], centre) >= ARRIVE_COUNT:
+                return "turned_back"
+    return "held"
+
+
+def buy_type(loadout):
+    return "full" if loadout >= FULL_BUY else "not_full"
+
+
+def bucket(t):
+    return int(t // BUCKET) * BUCKET
+
+
+def describe(rnd, sites):
+    """One row per round that has a push, or None."""
+    found = find_push(rnd, sites)
+    if not found:
+        return None
+    site, t = found
+    return {
+        "series": rnd["series"], "game": rnd["game"], "round": rnd["round"], "date": rnd["date"],
+        "team": rnd["attacker"]["id"], "team_name": rnd["attacker"]["name"],
+        "site": site, "t": t, "bucket": bucket(t), "buy": buy_type(rnd["attacker"]["loadout"]),
+        "responses": responses(rnd, sites[site], t) or ["none"],
+        "outcome": outcome(rnd, site, t, sites),
+        "attackers_won": rnd["winner"] == "attacker",
+    }
+
+
+def pool(rows):
+    """Counts per (team, site, bucket, buy, response). A round with two abilities counts once under each."""
+    cells = {}
+    for r in rows:
+        for resp in r["responses"] + ["any"]:
+            key = (r["team"], r["site"], r["bucket"], r["buy"], resp)
+            c = cells.setdefault(key, {"n": 0, "planted": 0, "turned_back": 0, "held": 0, "attackers_won": 0})
+            c["n"] += 1
+            c[r["outcome"]] += 1
+            c["attackers_won"] += int(r["attackers_won"])
+    return cells
+
+
+def centroid_path(rnd, t_end, step=5):
+    """Centre of the living attackers at each 5 second step, for drawing one line per round."""
+    path, last_step = [], None
+    for t, pos in rnd["samples"]:
+        if t < 0 or t > t_end:
+            continue
+        pts = [xy for pid, xy in pos.items() if rnd["side_of"].get(pid) == "attacker"]
+        if not pts:
+            continue
+        s = int(t // step)
+        c = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+        if s == last_step:
+            path[-1] = c
+        else:
+            path.append(c)
+            last_step = s
+    return path
