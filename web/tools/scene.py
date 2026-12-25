@@ -181,7 +181,11 @@ def main():
                 c[r["outcome"]] += 1
                 c["attackers_won"] += bool(r["attackers_won"])
             counts[side] = {"n": len(got), **{k: c[k] for k in ("planted", "held", "wiped", "turned_back", "attackers_won")}}
+            # how many rounds of each ending the attackers won, so the page can show how 149 plants become 119 wins
+            counts[side]["won"] = {k: sum(1 for r, _ in got if r["outcome"] == k and r["attackers_won"]) for k in ("planted", "held", "wiped", "turned_back")}
             local_rows[side] = [{"o": r["outcome"], "w": bool(r["attackers_won"]), "t": r["t"], "path": p} for r, p in got]
+        if any(counts[side]["won"]["held"] or counts[side]["wiped"] != counts[side]["won"]["wiped"] for side in counts):
+            sys.exit(f"{key}: a held round the attackers won, or a wiped round they lost. The page has no place for it.")
         if counts["with"]["n"] != f["n_resp"] or counts["without"]["n"] != f["n_none"]:
             wrong += 1
             print(f"MISMATCH {key}: {counts['with']['n']}/{counts['without']['n']} here, {f['n_resp']}/{f['n_none']} in pooled.json")
