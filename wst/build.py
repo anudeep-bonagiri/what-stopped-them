@@ -1,8 +1,9 @@
 """Run the push rules over every valid game on one map.
 
 Writes:
-  web/public/pooled.json       counts only, safe to publish
-  web/public/local/paths.json  one line per round, stays on this machine (git-ignored)
+  web/public/pooled.json        counts only, plus "fair": each response against no response in fair rounds
+  web/public/local/rounds.json  one row per round with a push, stays on this machine (git-ignored)
+  web/public/local/paths.json   one drawn line per round, stays on this machine (git-ignored)
 Usage: python -m wst.build haven
 """
 import collections
@@ -12,10 +13,12 @@ import multiprocessing
 import pathlib
 import sys
 
-from . import feed, maps, pushes
+from . import fair, feed, maps, pushes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PATH_SECONDS_AFTER = 30
+ROUND_KEYS = ("series", "game", "round", "date", "fold", "team", "site", "t", "group", "buy", "def_buy",
+              "att_alive", "def_alive", "def_near", "responses", "outcome", "attackers_won")
 
 
 def one_series(args):
@@ -55,6 +58,14 @@ def main(map_name):
         rows += rs
         if err:
             failed.append([sid, err])
+    odd = [r for r in rows if not (0 <= r["def_near"] <= r["def_alive"] <= 5 and 1 <= r["att_alive"] <= 5)]
+    if odd:
+        sys.exit(f"{len(odd)} rounds have living player counts outside 0 to 5, first: "
+                 f"{odd[0]['series']} {odd[0]['round']}. Fix the count before reading any number.")
+    rows.sort(key=lambda r: (r["date"], str(r["series"]), str(r["game"]), str(r["round"])))
+    cut = fair.split_folds(rows)
+    fair_rows = [r for r in rows if fair.is_fair(r)]
+    fair_table = fair.table(rows)
     cells = pushes.pool(rows)
     teams = {}
     for r in rows:
@@ -72,12 +83,17 @@ def main(map_name):
             "arrive_radius_cm": pushes.ARRIVE_RADIUS, "arrive_count": pushes.ARRIVE_COUNT,
             "response_radius_cm": pushes.RESPONSE_RADIUS, "response_window_s": pushes.RESPONSE_WINDOW,
             "bucket_s": pushes.BUCKET, "full_buy_loadout": pushes.FULL_BUY,
+            "near_radius_cm": pushes.NEAR_RADIUS, "groups": [list(g) for g in pushes.GROUPS],
+            "min_rounds": fair.MIN_ROUNDS, "holdout_from": cut,
         },
+        "fair_rounds": len(fair_rows),
+        "outcomes": dict(collections.Counter(r["outcome"] for r in rows)),
+        "fair": fair_table,
         "minimap": m["displayIcon"],
         "sites": {s: list(maps.to_minimap(m, *xy)) for s, xy in m["sites"].items()},
         "teams": teams,
-        "columns": ["team", "site", "bucket", "buy", "response", "n", "planted", "turned_back", "held", "attackers_won"],
-        "cells": [list(k) + [c["n"], c["planted"], c["turned_back"], c["held"], c["attackers_won"]]
+        "columns": ["team", "site", "bucket", "buy", "response", "n", "planted", "turned_back", "held", "attackers_won", "wiped"],
+        "cells": [list(k) + [c["n"], c["planted"], c["turned_back"], c["held"], c["attackers_won"], c["wiped"]]
                   for k, c in sorted(cells.items())],
     }
     out = ROOT / "web" / "public"
@@ -86,10 +102,26 @@ def main(map_name):
     paths = [{k: r[k] for k in ("team", "site", "bucket", "buy", "responses", "outcome", "attackers_won", "path")}
              for r in rows]
     (out / "local" / "paths.json").write_text(json.dumps(paths, separators=(",", ":")) + "\n")
+    rounds = [{k: r[k] for k in ROUND_KEYS} for r in rows]
+    (out / "local" / "rounds.json").write_text(json.dumps(rounds, separators=(",", ":")) + "\n")
     print(f"{map_name}: {len(games)} games, {n_rounds} rounds, {len(rows)} with a push, "
           f"{len(failed)} series failed to read")
     for f in failed[:5]:
         print("  failed:", f)
+    n = collections.Counter(r["outcome"] for r in rows)
+    print(f"what happened next: {n['planted']} planted, {n['turned_back']} turned back, "
+          f"{n['held']} defence held, {n['wiped']} attackers wiped the defence with no plant")
+    print(f"fair rounds (both teams full buy, a living defender within {pushes.NEAR_RADIUS // 100} m): "
+          f"{len(fair_rows)} of {len(rows)}. Newest rounds held out from {cut}: "
+          f"{sum(r['fold'] == 'holdout' for r in rows)}")
+    print("each response against no response, same living player counts, gap in points with its 95% range")
+    print("(negative = attackers did worse). Responses under "
+          f"{fair.MIN_ROUNDS} matched rounds on either side are left out here:")
+    for line in fair.report(fair_table):
+        print(line)
+    kept = collections.Counter(f["verdict"] for f in fair_table)
+    print("verdicts:", ", ".join(f"{kept[v]} {v}" for v in
+                                 ("held up", "only cut plants", "went worse", "no clear effect", "too few rounds")))
     return rows
 
 

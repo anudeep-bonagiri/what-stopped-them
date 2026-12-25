@@ -3,7 +3,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wst import maps, pushes  # noqa: E402
+from wst import fair, maps, pushes  # noqa: E402
 
 SITES = {"A": [0, 0], "B": [10000, 0]}
 SIDE = {"a1": "attacker", "a2": "attacker", "a3": "attacker", "d1": "defender"}
@@ -64,6 +64,39 @@ def test_outcomes():
     assert pushes.outcome(there, "A", 20, SITES) == "turned_back"
     assert pushes.outcome(rotated, "A", 20, SITES) == "turned_back"
     assert pushes.outcome(stayed, "A", 20, SITES) == "held"
+    won_anyway = rnd([(20, at((0, 0))), (50, at((300, 0)))], winner="attacker")
+    assert pushes.outcome(won_anyway, "A", 20, SITES) == "wiped"  # no plant, attackers won: not a stop
+
+
+def test_time_groups():
+    assert [pushes.group(t) for t in (0, 19.9, 20, 39.9, 40, 95)] == ["early", "early", "mid", "mid", "late", "late"]
+
+
+def test_living_counts_follow_deaths_and_revives_and_skip_players_never_on_the_map():
+    r = rnd([(1, at((0, 0))), (20, at((0, 0)))])
+    r["side_of"] = {**SIDE, "d2": "defender", "bench": "defender"}
+    r["samples"][0][1]["d2"] = (0, 0)
+    r["life"] = [(5, "d2", False), (8, "a1", False), (12, "a1", True), (30, "a2", False)]
+    alive, dead = pushes.alive_at(r, 20)
+    assert alive == {"attacker": 3, "defender": 1} and dead == {"d2"}
+
+
+def test_defenders_near_uses_last_known_position_of_the_living():
+    side = {**SIDE, "d2": "defender", "d3": "defender"}
+    r = rnd([(1, {"d1": (0, 0), "d2": (pushes.NEAR_RADIUS, 0), "d3": (pushes.NEAR_RADIUS + 1, 0)}),
+             (10, {"d1": (9000, 0)}),      # d1 walked away
+             (25, {"d3": (0, 0)})])        # after arrival, does not count
+    r["side_of"] = side
+    assert pushes.defenders_near(r, SITES["A"], 20, set()) == 1
+    assert pushes.defenders_near(r, SITES["A"], 20, {"d2"}) == 0
+
+
+def test_describe_carries_what_the_fair_comparison_needs():
+    r = rnd([(20, at((0, 0)))])
+    r["defender"]["loadout"] = pushes.FULL_BUY
+    row = pushes.describe(r, SITES)
+    assert (row["group"], row["buy"], row["def_buy"]) == ("mid", "full", "full")
+    assert (row["att_alive"], row["def_alive"], row["def_near"]) == (3, 1, 1)
 
 
 def test_buy_type_and_bucket():
@@ -79,7 +112,7 @@ def test_pool_counts_each_round_once_per_ability_and_once_in_any():
         {"team": "t1", "site": "A", "bucket": 10, "buy": "not_full", "responses": ["x"], "outcome": "held", "attackers_won": False},
     ]
     cells = pushes.pool(rows)
-    assert cells[("t1", "A", 10, "full", "x")] == {"n": 2, "planted": 1, "turned_back": 0, "held": 1, "attackers_won": 1}
+    assert cells[("t1", "A", 10, "full", "x")] == {"n": 2, "planted": 1, "turned_back": 0, "held": 1, "wiped": 0, "attackers_won": 1}
     assert cells[("t1", "A", 10, "full", "y")]["n"] == 1
     assert cells[("t1", "A", 10, "full", "any")]["n"] == 2
     assert cells[("t1", "A", 10, "not_full", "x")]["n"] == 1  # buy types never mix
@@ -94,3 +127,51 @@ def test_minimap_transform_swaps_axes():
 def test_path_keeps_one_point_per_five_seconds():
     r = rnd([(1, at((0, 0))), (2, at((10, 0))), (6, at((20, 0))), (40, at((30, 0)))])
     assert pushes.centroid_path(r, 30) == [(10, 0), (20, 0)]
+
+
+def fair_row(responses, att, dfn, won, planted, **over):
+    return {"site": "A", "group": "early", "buy": "full", "def_buy": "full", "def_near": 1, "date": "2026-01-01",
+            "att_alive": att, "def_alive": dfn, "responses": responses,
+            "outcome": "planted" if planted else ("wiped" if won else "held"), "attackers_won": won, **over}
+
+
+def test_fair_rounds_need_both_full_buys_and_a_defender_near():
+    assert fair.is_fair(fair_row(["none"], 5, 5, True, True))
+    assert not fair.is_fair(fair_row(["none"], 5, 5, True, True, def_buy="not_full"))
+    assert not fair.is_fair(fair_row(["none"], 5, 5, True, True, buy="not_full"))
+    assert not fair.is_fair(fair_row(["none"], 5, 5, True, True, def_near=0))
+
+
+def test_compare_only_inside_the_same_living_counts():
+    # 5v5: smoke 1 of 4 won, none 3 of 4 won. 5v4 has smoke rounds only, so it is left out.
+    rows = ([fair_row(["smoke"], 5, 5, i < 1, i < 1) for i in range(4)]
+            + [fair_row(["none"], 5, 5, i < 3, i < 3) for i in range(4)]
+            + [fair_row(["smoke"], 5, 4, True, True) for _ in range(9)]
+            + [fair_row(["flash"], 5, 5, True, True)])  # another ability: neither side
+    c = fair.compare(rows, "smoke")
+    assert (c["n_resp"], c["n_none"], c["layers"]) == (4, 4, 1)
+    assert c["win_gap"] == -50.0 and c["plant_gap"] == -50.0
+    assert c["win_range"][0] < -50 < c["win_range"][1]
+
+
+def test_an_unfair_mix_does_not_fake_a_gap():
+    # The smoke comes out more in 5v3 rounds, which attackers win anyway. Inside each layer it changes nothing.
+    rows = ([fair_row(["smoke"], 5, 3, True, True) for _ in range(30)] + [fair_row(["none"], 5, 3, True, True) for _ in range(10)]
+            + [fair_row(["smoke"], 5, 5, i < 5, i < 5) for i in range(10)] + [fair_row(["none"], 5, 5, i < 15, i < 15) for i in range(30)])
+    assert fair.compare(rows, "smoke")["win_gap"] == 0.0
+
+
+def test_verdicts():
+    c = lambda win, plant, n=30: {"n_resp": n, "n_none": 30, "win_range": win, "plant_range": plant}
+    assert fair.verdict(c([-20, -2], [-5, 5])) == "held up"
+    assert fair.verdict(c([-10, 4], [-30, -8])) == "only cut plants"
+    assert fair.verdict(c([1, 20], [-30, -8])) == "went worse"
+    assert fair.verdict(c([-10, 10], [-10, 10])) == "no clear effect"
+    assert fair.verdict(c([-20, -2], [-5, 5], n=19)) == "too few rounds"
+
+
+def test_holdout_is_the_newest_dates_with_no_overlap():
+    rows = [fair_row(["none"], 5, 5, True, True, date=f"2026-01-{d:02d}") for d in range(1, 11) for _ in range(10)]
+    cut = fair.split_folds(rows)
+    assert cut == "2026-01-08"
+    assert all((r["fold"] == "holdout") == (r["date"] >= cut) for r in rows)

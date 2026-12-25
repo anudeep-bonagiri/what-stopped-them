@@ -90,7 +90,7 @@ def rounds(series_id, want_games=None):
                     continue
                 teams, side_of = {}, {}
                 for tm in g["teams"]:
-                    teams[tm["side"]] = {"id": tm["id"], "name": tm["name"], "loadout": tm.get("loadoutValue", 0)}
+                    teams[tm["side"]] = {"id": tm["id"], "name": tm["name"], "loadout": tm.get("loadoutValue", 0)}  # both sides
                     for p in tm["players"]:
                         side_of[p["id"]] = tm["side"]
                 if "attacker" not in teams or "defender" not in teams:
@@ -99,7 +99,7 @@ def rounds(series_id, want_games=None):
                     "series": series_id, "game": game_id, "round": e["actor"]["id"],
                     "map": g["map"]["name"], "t0": t_abs, "date": env["occurredAt"][:10],
                     "attacker": teams["attacker"], "defender": teams["defender"],
-                    "side_of": side_of, "dead": {}, "samples": [], "casts": [], "plant": None,
+                    "side_of": side_of, "dead": {}, "life": [], "samples": [], "casts": [], "plant": None,
                     "winner": None, "win_type": None,
                 }
             if cur is None:
@@ -107,6 +107,10 @@ def rounds(series_id, want_games=None):
             t = round(t_abs - cur["t0"], 2)
             if typ in ("player-killed-player", "player-selfkilled-player", "player-teamkilled-player"):
                 cur["dead"][e["target"]["id"]] = t
+                cur["life"].append((t, e["target"]["id"], False))
+            elif typ in ("player-revived-player", "player-selfrevived-player"):
+                cur["dead"].pop(e["target"]["id"], None)
+                cur["life"].append((t, e["target"]["id"], True))
             g = _game_state(e, game_id)
             if g and g.get("teams"):
                 pos = {}

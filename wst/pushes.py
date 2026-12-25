@@ -10,7 +10,9 @@ ARRIVE_COUNT = 3       # how many living attackers make a push
 RESPONSE_RADIUS = 4000  # defender casts this close to the site count as a response to the push
 RESPONSE_WINDOW = 10   # seconds before arrival that count as "just before"
 BUCKET = 10            # arrival times are grouped in 10 second steps
-FULL_BUY = 19500       # attacker team loadout value at the barrier drop, 3,900 per player
+FULL_BUY = 19500       # team loadout value at the barrier drop, 3,900 per player. Same line for both sides
+NEAR_RADIUS = 4000     # a living defender this close to the site at arrival makes the round a contested push
+GROUPS = (("early", 0, 20), ("mid", 20, 40), ("late", 40, None))  # arrival time groups, seconds into the round
 
 
 def near(xy, centre, radius):
@@ -52,7 +54,8 @@ def responses(rnd, site_xy, t_arrive):
 
 def outcome(rnd, site, t_arrive, sites):
     """planted: spike went down on this site. turned_back: the group showed up at another site, or planted there.
-    held: neither, the push ended at this site without a plant."""
+    Neither, so the push ended at this site without a plant: held if the defence won the round,
+    wiped if the attackers won it anyway (they killed the defence and had no need to plant)."""
     plant = rnd.get("plant")
     if plant:
         return "planted" if nearest_site((plant["x"], plant["y"]), sites) == site else "turned_back"
@@ -62,7 +65,7 @@ def outcome(rnd, site, t_arrive, sites):
         for other, centre in sites.items():
             if other != site and attackers_at(pos, rnd["side_of"], centre) >= ARRIVE_COUNT:
                 return "turned_back"
-    return "held"
+    return "wiped" if rnd["winner"] == "attacker" else "held"
 
 
 def buy_type(loadout):
@@ -73,16 +76,57 @@ def bucket(t):
     return int(t // BUCKET) * BUCKET
 
 
+def group(t):
+    """The time group of an arrival: early, mid or late."""
+    for name, lo, hi in GROUPS:
+        if t >= lo and (hi is None or t < hi):
+            return name
+    return GROUPS[0][0]
+
+
+def alive_at(rnd, t):
+    """Living players per side at time t: everyone on the side minus deaths so far, plus revives.
+    Only players with a position somewhere in the round count. Some feeds list a sixth player
+    on a team (a substitute) who never appears on the map."""
+    played = {pid for _, pos in rnd["samples"] for pid in pos}
+    dead = set()
+    for when, pid, back in rnd.get("life") or []:
+        if when > t:
+            break
+        (dead.discard if back else dead.add)(pid)
+    out = {"attacker": 0, "defender": 0}
+    for pid, side in rnd["side_of"].items():
+        if pid in played and pid not in dead and side in out:
+            out[side] += 1
+    return out, dead
+
+
+def defenders_near(rnd, centre, t, dead, radius=NEAR_RADIUS):
+    """Living defenders whose last known position at time t is within radius of the site centre.
+    A position sample only holds the players its event touched, so each player's last one is carried forward."""
+    last = {}
+    for when, pos in rnd["samples"]:
+        if when > t:
+            break
+        last.update(pos)
+    return sum(1 for pid, xy in last.items()
+               if rnd["side_of"].get(pid) == "defender" and pid not in dead and near(xy, centre, radius))
+
+
 def describe(rnd, sites):
     """One row per round that has a push, or None."""
     found = find_push(rnd, sites)
     if not found:
         return None
     site, t = found
+    alive, dead = alive_at(rnd, t)
     return {
         "series": rnd["series"], "game": rnd["game"], "round": rnd["round"], "date": rnd["date"],
         "team": rnd["attacker"]["id"], "team_name": rnd["attacker"]["name"],
-        "site": site, "t": t, "bucket": bucket(t), "buy": buy_type(rnd["attacker"]["loadout"]),
+        "site": site, "t": t, "bucket": bucket(t), "group": group(t),
+        "buy": buy_type(rnd["attacker"]["loadout"]), "def_buy": buy_type(rnd["defender"].get("loadout", 0)),
+        "att_alive": alive["attacker"], "def_alive": alive["defender"],
+        "def_near": defenders_near(rnd, sites[site], t, dead),
         "responses": responses(rnd, sites[site], t) or ["none"],
         "outcome": outcome(rnd, site, t, sites),
         "attackers_won": rnd["winner"] == "attacker",
@@ -95,7 +139,7 @@ def pool(rows):
     for r in rows:
         for resp in r["responses"] + ["any"]:
             key = (r["team"], r["site"], r["bucket"], r["buy"], resp)
-            c = cells.setdefault(key, {"n": 0, "planted": 0, "turned_back": 0, "held": 0, "attackers_won": 0})
+            c = cells.setdefault(key, {"n": 0, "planted": 0, "turned_back": 0, "held": 0, "wiped": 0, "attackers_won": 0})
             c["n"] += 1
             c[r["outcome"]] += 1
             c["attackers_won"] += int(r["attackers_won"])
