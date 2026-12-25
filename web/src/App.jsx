@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { abilityName } from "./abilities.js";
 import haven from "./haven.json";
-import { BINS, createScene, makeRound } from "./scene.js";
+import { BINS, binOf, createScene, makeRound } from "./scene.js";
 import { click, puff, wake } from "./sound.js";
 import { MIN_ROUNDS, fairRows, gapText, groupOf, groupWords, pct, signed, teamLine, teamPushes, toCells } from "./stats.js";
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const onImage = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
 const NUMBER = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-const BIN_WORDS = { planted: "Spike planted", held: "Defence held", wiped: "Defence wiped out", turned_back: "Attackers turned back" };
+// The six endings, in the two groups the counts are shown in. The group title says who won the round.
+const BIN_WORDS = { "planted+": "Spike planted", "wiped+": "Defence wiped out", "turned_back+": "Turned back", "planted-": "Spike planted", "held-": "No plant", "turned_back-": "Turned back" };
+const WHEN = { early: "early", mid: "mid", late: "late" };
+const shortName = (slug) => abilityName(slug).replace(/ \(.*/, "");
+// Rounds per ending and winner, from the pooled counts: {planted: 149, won: {planted: 101}} -> planted+ 101, planted- 48.
+const binCount = (c, bin) => { const o = bin.slice(0, -1), won = c.won?.[o] ?? 0; return bin.endsWith("+") ? won : c[o] - won; };
 // '2026-03-27' -> '27 Mar 2026'
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const PASSED = ["held up", "only cut plants"];
@@ -26,12 +31,13 @@ const VERDICT_WORDS = {
 function fromCounts(c, line, lo) {
   let seed = 20261225;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const list = BINS.flatMap((o) => Array.from({ length: c[o] }, () => o));
+  const list = BINS.flatMap((b) => Array.from({ length: binCount(c, b) }, () => b));
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [list[i], list[j]] = [list[j], list[i]];
   }
-  return list.map((o, i) => {
+  return list.map((bin, i) => {
+    const o = bin.slice(0, -1);
     const a = (rnd() - 0.5) * 0.12, b = rnd() * 6, k = 0.5 + rnd();
     const path = line.map(([u, v], n) => {
       const [pu, pv] = line[Math.max(0, n - 1)], [qu, qv] = line[Math.min(line.length - 1, n + 1)];
@@ -39,7 +45,7 @@ function fromCounts(c, line, lo) {
       const off = a * (0.6 + 0.4 * Math.sin(b + n * k));
       return [u - ((qv - pv) / len) * off, v + ((qu - pu) / len) * off];
     });
-    return makeRound({ o, w: i < c.attackers_won, t: lo + (50 * i) / list.length, path });
+    return makeRound({ o, w: bin.endsWith("+"), t: lo + (50 * i) / list.length, path });
   });
 }
 
@@ -141,6 +147,7 @@ export default function App() {
   const [team, setTeam] = useState(q.get("team") || "");
   const [pushKey, setPushKey] = useState(q.get("push") || "");
   const [response, setResponse] = useState(q.get("response") || "");
+  const [lead, setLead] = useState(""); // the response picked from the list under the headline: its key is shown first
   const [held, setHeld] = useState(false); // a finger or a key is down
   const [latched, setLatched] = useState(false); // tapped on, for people who cannot hold
   const [touched, setTouched] = useState(q.has("team") || q.has("push"));
@@ -149,6 +156,13 @@ export default function App() {
   const [showFew, setShowFew] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const m = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setDark(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
 
   useEffect(() => {
     setError(false);
@@ -194,9 +208,9 @@ export default function App() {
   const rows = useMemo(() => (pooled && key ? fairRows(pooled.fair, site, group) : []), [pooled, key, site, group]);
   const judged = rows.filter((f) => f.verdict !== "too few rounds");
   const keys = useMemo(() => {
-    const first = hero && key === `${hero.site}|${hero.group}` ? hero.response : null;
+    const first = judged.some((f) => f.response === lead) ? lead : hero && key === `${hero.site}|${hero.group}` ? hero.response : null;
     return [...judged].sort((a, b) => (b.response === first) - (a.response === first));
-  }, [judged, hero, key]);
+  }, [judged, hero, key, lead]);
   const active = keys.find((f) => f.response === response) || keys[0] || null;
   const line = useMemo(() => (pooled && t && push?.n ? teamLine(cells, team, push, groups) : null), [cells, team, t, push, pooled, groups]);
   const wrongLink = pooled && ((q.get("team") && team === q.get("team") && !t) || (q.get("push") && pushKey === q.get("push") && !known));
@@ -221,6 +235,7 @@ export default function App() {
       floor: haven.floor,
       callouts: haven.callouts,
       reduced,
+      dark,
       els: { clock: clockEl.current, pct: pctEl.current },
       onPoured: (which) => which === "with" && setPaid(true),
       onLand: () => soundOn.current && click(),
@@ -228,7 +243,7 @@ export default function App() {
     engine.current = e;
     document.fonts?.ready.then(() => setBox((b) => (b ? { ...b } : b)));
     return () => e.destroy();
-  }, [ready, reduced]);
+  }, [ready, reduced, dark]);
 
   const sets = useMemo(() => {
     if (!active || !pooled) return null;
@@ -248,10 +263,11 @@ export default function App() {
       glow: PASSED.includes(active.verdict),
       worse: active.verdict === "went worse",
       ghosts,
+      route: counts?.pushes?.[key]?.line,
     });
-  }, [sets, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sets, ready, dark]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { engine.current?.setMode(down ? "with" : "without"); }, [down, sets]);
+  useEffect(() => { engine.current?.setMode(down ? "with" : "without"); }, [down, sets, dark]);
 
   const teamRounds = useMemo(() => {
     if (!paths || !t || !key) return null;
@@ -260,7 +276,7 @@ export default function App() {
       .map((p) => makeRound({ o: p.outcome, w: p.attackers_won, path: p.path.filter(onImage) }))
       .filter((r) => r.p.length > 1);
   }, [paths, t, team, key, site, group, groups, down, active]);
-  useEffect(() => { engine.current?.setTeam(teamRounds); }, [teamRounds, ready]);
+  useEffect(() => { engine.current?.setTeam(teamRounds); }, [teamRounds, ready, dark]);
 
   // Fit the map: all of Haven, the way the game shows it. A phone fits it to the width between the words and the counts.
   const measure = useCallback(() => {
@@ -270,7 +286,7 @@ export default function App() {
     const rel = (x) => { const b = x.getBoundingClientRect(); return { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height }; };
     const wide = r.width >= 900;
     const bounds = [0.03, 0.075, 0.975, 0.935];
-    const area = wide ? { x: r.width * 0.34, y: 60, w: r.width * 0.66 - 24, h: r.height - 60 - 150 } : rel(mapEl.current);
+    const area = wide ? { x: r.width * 0.34, y: 60, w: r.width * 0.66 - 24, h: r.height - 60 - 172 } : rel(mapEl.current);
     const s = Math.min(area.w / (bounds[2] - bounds[0]), area.h / (bounds[3] - bounds[1]));
     const ox = area.x + (area.w - s * (bounds[2] - bounds[0])) / 2 - bounds[0] * s;
     const oy = area.y + (area.h - s * (bounds[3] - bounds[1])) / 2 - bounds[1] * s;
@@ -286,7 +302,7 @@ export default function App() {
     ro.observe(mapEl.current);
     ro.observe(headEl.current);
     return () => ro.disconnect();
-  }, [ready, measure, paid, touched, keys.length, box && 1]);
+  }, [ready, measure, paid, touched, keys.length, box && 1, dark]);
 
   // ---- the hold ----
   const downAt = useRef(0);
@@ -331,8 +347,10 @@ export default function App() {
   if (!pooled) return <main className="wait"><h1>What Stopped Them</h1><p>Loading the round counts.</p></main>;
 
   const mapName = cap(pooled.map);
-  const pick = (id, k) => { setTeam(id); if (k) setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setTouched(true); };
-  const goPush = (k) => { setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setPaid(false); setTouched(true); };
+  const pick = (id, k) => { setLead(""); setTeam(id); if (k) setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setTouched(true); };
+  // One of the named answers under the headline: move the scene to its push and put its key first.
+  const goAnswer = (f) => { setPushKey(`${f.site}|${f.group}`); setLead(f.response); setResponse(f.response); setLatched(false); setPlanOpen(false); setPaid(false); };
+  const goPush = (k) => { setLead(""); setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setPaid(false); setTouched(true); };
   const count = (v) => judgedAll.filter((f) => f.verdict === v).length;
   const heldUp = count("held up");
   const few = rows.length - judged.length;
@@ -341,6 +359,9 @@ export default function App() {
   const side = down ? "with" : "without";
   const drawn = sets?.[side] || [];
   const wins = drawn.filter((r) => r.w).length;
+  const inBin = (b) => drawn.filter((r) => binOf(r) === b).length;
+  const four = judgedAll.filter((f) => f.verdict === "held up").sort((a, b) => b.n_resp - a.n_resp);
+  const luck = Math.round(judgedAll.length * 0.025); // a 95% range sits wholly below zero by luck about 1 time in 40
   const dates = counts?.dates;
   const name = active ? abilityName(active.response) : "";
   const shownKeys = paid || touched && keys.length === 1 ? keys : keys.slice(0, 1);
@@ -351,11 +372,13 @@ export default function App() {
     setTimeout(() => document.querySelector("[data-plan]")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }), 60);
   };
   // Where the rounds come from, what a fair round is, and how far the result has been checked.
-  const fine = (cls) => (
-    <p className={cls}>
-      {pooled.games} pro games{dates ? `, ${day(dates[0])} to ${day(dates[1])}` : ""}. Each comparison uses only rounds with a full buy on both
-      teams and matching numbers of players alive. No result is confirmed on the newest rounds alone (from {day(pooled.rules.holdout_from)}).
-    </p>
+  // Every screen gets the sample. The rule and the luck sum follow it: beside the headline on a laptop, under the button on a phone.
+  const rule = (
+    <>
+      Each comparison uses only rounds with a full buy on both teams and matching numbers of players alive. {judgedAll.length} of
+      the {pooled.fair.length} had {MIN_ROUNDS} such rounds on each side. Luck alone would pass about {luck} of those {judgedAll.length}, and
+      we did not correct for that. None is confirmed on the newest rounds alone (from {day(pooled.rules.holdout_from)}).
+    </>
   );
   const otherSites = box ? Object.keys(pooled.sites) : [];
 
@@ -394,22 +417,61 @@ export default function App() {
 
         <div className="low">
           <div className="fold">
-            <div className="head" ref={headEl}>
-              <div className="paint">
-                <h1>
-                  {pooled.fair.length} answers <br />tried on <br className="d" />{mapName}. <br className="p" />{NUMBER[heldUp] || heldUp} <br className="d" />held up.
-                </h1>
+            <div className="col">
+            <div className="head">
+              <div className="headtop" ref={headEl}>
+                <div className="paint">
+                  <h1>
+                    {pooled.fair.length} answers <br />tried on {mapName}. <br />{NUMBER[heldUp] || heldUp} held up.
+                    <span className="strap">None confirmed on the newest rounds yet.</span>
+                  </h1>
+                </div>
+                <p className="sub">
+                  {!c
+                    ? "The round counts for this scene are not loaded, so nothing is drawn."
+                    : <>For VALORANT coaches: pick the opponent's favourite push and see what stopped it.<span className="d"> An answer is one defender ability cast in the {pooled.rules.response_window_s} seconds before one attack on a bomb site.</span></>}
+                  {c && !real && <b> Lines drawn from counts. Round paths are not connected on this link.</b>}
+                </p>
               </div>
-              <p className="sub">
-                {!c
-                  ? "The round counts for this scene are not loaded, so nothing is drawn."
-                  : `Pro VALORANT, map ${mapName}. We tested ${pooled.fair.length} pairings of a bomb site attack and a defender ability cast just before it. ${NUMBER[heldUp] || heldUp} clearly cut how often attackers won.`}
-                {c && !real && <b> Lines drawn from counts. Round paths are not connected on this link.</b>}
+              {counts && four.length > 0 && (
+                <div className="four" data-four>
+                  <p className="fourhead">
+                    <span>The {NUMBER[four.length]?.toLowerCase() || four.length} that held up, by defender ability</span><span>Attack</span><span>Attackers won without it</span><span>with it</span><span>Rounds with it</span>
+                  </p>
+                  {four.map((f) => {
+                    const r = counts.responses[`${f.site}|${f.group}|${f.response}`];
+                    if (!r) return null;
+                    const here = key === `${f.site}|${f.group}` && active?.response === f.response;
+                    // A laptop row is a button that moves the scene there. A phone row is too short to tap, so it is plain text.
+                    const Row = box?.wide ? "button" : "div";
+                    return (
+                      <Row key={`${f.site}${f.group}${f.response}`} className={`row ${here ? "on" : ""}`} {...(box?.wide ? { "aria-pressed": here, onClick: () => goAnswer(f) } : {})}>
+                        <b>{shortName(f.response)}</b>
+                        <span>{f.site}, {WHEN[f.group] || f.group}</span>
+                        <span>{pct(r.without.attackers_won, r.without.n)}%</span>
+                        <span>{pct(r.with.attackers_won, r.with.n)}%</span>
+                        <span>{r.with.n}</span>
+                      </Row>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="fine">
+                {pooled.games} pro games{dates ? `, ${day(dates[0])} to ${day(dates[1])}` : ""}. <span className="p">Full-buy rounds.</span>
+                <span className="d">{rule}</span>
               </p>
-              {fine("fine d")}
             </div>
 
             <div className="mapbox" ref={mapEl} />
+            <p className="mapkey">
+              <span className="lt">Black is floor, blue is wall.</span><span className="dk">Blue is floor, black is wall.</span>{" "}
+              <i className="k thin" />{real ? <>one round<span className="d">, the centre of its attackers</span></> : "one counted round, not its real path"}{" "}
+              <i className="k thick" />average route{" "}
+              <i className="k sq" />Spike planted{" "}
+              <i className="k bar" />no plant{" "}
+              <i className="k dot" />another site.{" "}
+              <i className="k wedge" />the Spike (the bomb)<span className="d">, flat when the defence holds</span>.
+            </p>
 
             <div className="tally">
               <p className="win">
@@ -418,18 +480,28 @@ export default function App() {
                   <strong>{down ? `With ${name.replace(/ \(.*/, "")}:` : "No defender ability:"}</strong> attackers won {wins} of {drawn.length} rounds.
                 </span>
               </p>
+              <div className="spike" ref={spikeEl} />
+              <p className="ended">How those {drawn.length} rounds ended</p>
+              <div className="groups">
+                <p>Attackers won <b>{wins}</b></p>
+                <p>Defenders won <b>{drawn.length - wins}</b></p>
+              </div>
               <div className="stack">
                 <div className="bins" ref={binsEl} />
               </div>
-              <ol className="binnames">
-                {BINS.map((b) => (
-                  <li key={b}><b>{drawn.filter((r) => r.o === b).length}</b>{BIN_WORDS[b]}</li>
+              <div className="groups">
+                {[BINS.slice(0, 3), BINS.slice(3)].map((g) => (
+                  <ol className="binnames" key={g[0]}>
+                    {g.map((b) => (
+                      <li key={b}><b>{inBin(b)}</b>{BIN_WORDS[b]}</li>
+                    ))}
+                  </ol>
                 ))}
-              </ol>
-              <div className="spike" ref={spikeEl} />
-              <span className="spikecap">The Spike (the bomb)</span>
+              </div>
+            </div>
             </div>
 
+          <div className="ctl">
           <div className="keys" role="group" aria-label={`Defender responses on ${site} site, ${groupWords(group, groups)}`}>
             {shownKeys.map((f, i) => {
               const on = down && active?.response === f.response;
@@ -445,13 +517,13 @@ export default function App() {
                   onClick={(e) => { if (e.detail === 0) { setResponse(f.response); setTouched(true); setLatched(!(latched && active?.response === f.response)); } }}
                   onContextMenu={(e) => e.preventDefault()}
                 >
-                  <small>{paid ? VERDICT_WORDS[f.verdict][0] : <><span className="th">Press and hold</span><span className="kb">Hold {haven.keys[f.response]}, or press here</span></>}</small>
-                  <b>{haven.keys[f.response] || "?"}</b>
-                  <span>{abilityName(f.response)}</span>
+                  <small>{paid ? VERDICT_WORDS[f.verdict][0] : <><span className="th">Press and hold to see</span><span className="kb">Hold {haven.keys[f.response]}, or press here</span></>}</small>
+                  <b className="kb">{haven.keys[f.response] || "?"}</b>
+                  <b className="th">{shortName(f.response)}</b>
+                  <span><span className="th">{paid ? abilityName(f.response).replace(/.*\((.*)\)/, "$1") : "the rounds where a defender cast it"}</span><span className="kb">{abilityName(f.response)}</span></span>
                 </button>
               );
             })}
-          </div>
           </div>
 
           <div className="acts">
@@ -464,9 +536,11 @@ export default function App() {
                 ))}
               </select>
             </label>
-            <button className="plain" onClick={openPlan}>Print the plan</button>
+            <button onClick={openPlan}>Print the plan</button>
           </div>
-          {fine("fine p")}
+          </div>
+          </div>
+          <p className="fine below">{rule}</p>
         </div>
       </section>
 

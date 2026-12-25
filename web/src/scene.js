@@ -6,7 +6,16 @@ export const WHITE = "#F6F8F9";
 export const GREY = "#7E8B96";
 export const YELLOW = "#FFE234";
 
-export const BINS = ["planted", "held", "wiped", "turned_back"];
+// Six endings in two groups of three: the rounds the attackers won, then the rounds the defenders won.
+export const BINS = ["planted+", "wiped+", "turned_back+", "planted-", "held-", "turned_back-"];
+export const binOf = (r) => `${r.o}${r.w ? "+" : "-"}`;
+const GROUP_GAP = 16; // the same gap the page leaves between the two groups
+
+// Light: sky walls, ink floor, white runs. Dark: the page goes to ink, the floor is sky and the runs are ink.
+const THEMES = {
+  light: { page: SKY, floor: INK, line: WHITE, text: INK },
+  dark: { page: INK, floor: SKY, line: INK, text: WHITE },
+};
 const PULL_MS = 400;
 const FLY_MS = 460;
 const REST_MS = 2600;
@@ -43,7 +52,8 @@ export function makeRound(r) {
   return { p, cum, total: cum[cum.length - 1] || 1e-6, o: r.o, w: r.w, t: r.t };
 }
 
-export function createScene(canvas, { floor, callouts, reduced, els, onPoured, onLand }) {
+export function createScene(canvas, { floor, callouts, reduced, dark, els, onPoured, onLand }) {
+  const theme = THEMES[dark ? "dark" : "light"];
   const ctx = canvas.getContext("2d");
   const floorPath = new Path2D(floor);
   const still = document.createElement("canvas"); // walls and floor
@@ -65,7 +75,7 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
   let baked = 0;
   let landed = 0;
   let poured = false;
-  let team = null, ghosts = [], touched = new Map(), most = 1;
+  let team = null, ghosts = [], route = null, touched = new Map(), most = 1;
   let raf = 0, alive = true, lean = 0, pctShown = null, pctFrom = 0, pctTo = 0, pctAt = 0;
 
   const X = (u) => view.ox + u * view.s;
@@ -90,20 +100,23 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
 
   function slotOf(bin, k) {
     if (!binsRect) return [0, 0, 3];
-    const colW = binsRect.w / BINS.length;
+    const colW = (binsRect.w - GROUP_GAP) / BINS.length;
     const pitch = pitchFor(colW, binsRect.h);
     const per = Math.max(1, Math.floor((colW - pitch) / pitch));
-    const x = binsRect.x + BINS.indexOf(bin) * colW + (k % per) * pitch;
+    const at = Math.max(0, BINS.indexOf(bin));
+    const x = binsRect.x + at * colW + (at >= 3 ? GROUP_GAP : 0) + (k % per) * pitch;
     const y = binsRect.y + binsRect.h - pitch - Math.floor(k / per) * pitch;
     return [x, y, pitch - 1];
   }
 
   function index(rs) {
     const seen = {};
-    rs.forEach((r) => { r.slot = seen[r.o] = (seen[r.o] ?? -1) + 1; });
+    rs.forEach((r) => { r.bin = binOf(r); r.slot = seen[r.bin] = (seen[r.bin] ?? -1) + 1; });
   }
 
-  const colour = (r) => (glow && showing === "with" && r.o === "held" ? YELLOW : WHITE);
+  const stopped = (r) => glow && showing === "with" && r.o === "held";
+  const colour = (r) => (stopped(r) ? YELLOW : theme.line); // on the floor
+  const tickColour = (r) => (stopped(r) ? YELLOW : WHITE); // in the bins, on the page
 
   function strokeRound(g, r, frac, width, alpha) {
     const L = r.total * frac;
@@ -119,7 +132,7 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       break;
     }
     g.strokeStyle = colour(r);
-    g.globalAlpha = colour(r) === YELLOW ? Math.min(1, alpha * 1.6) : alpha;
+    g.globalAlpha = colour(r) === YELLOW ? Math.min(1, alpha * 3) : alpha;
     g.lineWidth = colour(r) === YELLOW ? width * 1.25 : width;
     g.stroke();
     g.globalAlpha = 1;
@@ -135,20 +148,20 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
 
   function drawStill() {
     sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    sctx.fillStyle = SKY;
+    sctx.fillStyle = theme.page;
     sctx.fillRect(0, 0, W, H);
     sctx.save();
     sctx.translate(view.ox, view.oy);
     sctx.scale(view.s / 1000, view.s / 1000);
-    sctx.fillStyle = INK;
+    sctx.fillStyle = theme.floor;
     sctx.fill(floorPath, "evenodd");
     sctx.restore();
     sctx.lineCap = sctx.lineJoin = "round";
     for (const g of ghosts) {
       sctx.beginPath();
       g.line.forEach(([u, v], i) => (i ? sctx.lineTo(X(u), Y(v)) : sctx.moveTo(X(u), Y(v))));
-      sctx.strokeStyle = WHITE;
-      sctx.globalAlpha = 0.4;
+      sctx.strokeStyle = theme.line;
+      sctx.globalAlpha = 0.55;
       sctx.lineWidth = 1.5;
       sctx.setLineDash([2, 6]);
       sctx.stroke();
@@ -178,9 +191,10 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
     for (const { c, live } of list) {
       const text = c.name.toUpperCase();
       const half = nctx.measureText(text).width / 2 + 5;
-      const x = clamp(X(c.at[0]), half + 4, W - half - 4), y = Y(c.at[1]);
-      if (y < 60 || y > H - 12) continue;
-      if (boxes.some((b) => Math.abs(b.x - x) < b.half + half + 2 && Math.abs(b.y - y) < 18)) continue;
+      const x = clamp(X(c.at[0]), half + 4, W - half - 4);
+      // a name that would sit on another moves just above or below before it is dropped, so a phone keeps the laptop's set
+      const y = [0, -19, 19].map((d) => Y(c.at[1]) + d).find((yy) => yy >= 60 && yy <= H - 12 && !boxes.some((b) => Math.abs(b.x - x) < b.half + half + 2 && Math.abs(b.y - yy) < 18));
+      if (y === undefined) continue;
       boxes.push({ x, y, half });
       nctx.fillStyle = INK;
       nctx.fillRect(Math.round(x - half), Math.round(y - 8), Math.round(half * 2), 16);
@@ -198,12 +212,33 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
   }
 
   const lineW = () => (W < 700 ? 1.1 : 1.25);
-  const lineA = () => (team ? 0.16 : 0.5);
+  const lineA = () => (team ? 0.12 : dark ? 0.3 : 0.2); // single rounds stay faint so the average route and the names read
   const markSize = () => (W < 700 ? 5 : 6);
 
   function bake(r) {
     const end = strokeRound(dctx, r, 1, lineW(), lineA());
     if (end) { dctx.globalAlpha = team ? 0.3 : 1; mark(dctx, r, X(end[0]), Y(end[1]), markSize()); dctx.globalAlpha = 1; }
+  }
+
+  // The average route of this push: one thick line over the faint single rounds.
+  function drawRoute(alpha) {
+    if (!route || route.length < 2 || team) return;
+    ctx.beginPath();
+    route.forEach(([u, v], i) => (i ? ctx.lineTo(X(u), Y(v)) : ctx.moveTo(X(u), Y(v))));
+    ctx.strokeStyle = theme.line;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = W < 700 ? 3.5 : 4.5;
+    ctx.stroke();
+    const [ex, ey] = route[route.length - 1], [px, py] = route[route.length - 2];
+    const a = Math.atan2(Y(ey) - Y(py), X(ex) - X(px)), h = W < 700 ? 9 : 11;
+    ctx.fillStyle = theme.line;
+    ctx.beginPath();
+    ctx.moveTo(X(ex) + Math.cos(a) * h, Y(ey) + Math.sin(a) * h);
+    ctx.lineTo(X(ex) + Math.cos(a + 2.3) * h, Y(ey) + Math.sin(a + 2.3) * h);
+    ctx.lineTo(X(ex) + Math.cos(a - 2.3) * h, Y(ey) + Math.sin(a - 2.3) * h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   function drawSpike(now) {
@@ -222,13 +257,13 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
     ctx.translate(spikeRect.x + spikeRect.w * 0.16, spikeRect.y + spikeRect.h - 2);
     ctx.rotate((lean * Math.PI) / 2);
     ctx.scale(1 + tick * 0.05, 1 + tick * 0.05);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = theme.text;
     ctx.beginPath();
     ctx.moveTo(-w * 0.5, -h); ctx.lineTo(w * 0.5, -h); ctx.lineTo(w * 0.62, -h * 0.72);
     ctx.lineTo(w * 0.22, 0); ctx.lineTo(-w * 0.22, 0); ctx.lineTo(-w * 0.62, -h * 0.72);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = tick > 0.2 ? WHITE : SKY;
+    ctx.fillStyle = tick > 0.2 ? (dark ? YELLOW : WHITE) : theme.page;
     ctx.fillRect(-w * 0.2, -h * 0.9, w * 0.4, h * 0.09);
     ctx.restore();
   }
@@ -272,11 +307,12 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       for (let i = baked; i < rs.length; i++) {
         const f = (el - i * gap) / dur;
         if (f <= 0) break;
-        const endPt = strokeRound(ctx, rs[i], easeOut(clamp(f)), lineW() * 1.4, Math.min(1, lineA() * 2));
+        const endPt = strokeRound(ctx, rs[i], easeOut(clamp(f)), lineW() * 1.4, 0.7);
         if (endPt) { ctx.fillStyle = colour(rs[i]); ctx.beginPath(); ctx.arc(X(endPt[0]), Y(endPt[1]), 2, 0, 7); ctx.fill(); }
       }
     }
 
+    drawRoute(0.95 * back);
     if (!team) { // with a team picked its thick rounds go over the names instead
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(names, 0, 0);
@@ -289,9 +325,9 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       const r = rs[i];
       const since = el - (i * gap + dur);
       if (since < 0) break;
-      const [sx, sy, sz] = slotOf(r.o, r.slot);
+      const [sx, sy, sz] = slotOf(r.bin, r.slot);
       const k = clamp(since / FLY_MS);
-      ctx.fillStyle = colour(r);
+      ctx.fillStyle = tickColour(r);
       ctx.globalAlpha = back;
       if (k >= 1) {
         nowLanded++;
@@ -300,7 +336,7 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
         const last = r.p[r.p.length - 1];
         const fx = X(last[0]), fy = Y(last[1]);
         const x = fx + (sx - fx) * easeOut(k), y = fy + (sy - fy) * bounce(k);
-        ctx.fillRect(x, y, sz + 1, sz + 1);
+        ctx.fillRect(x, y, sz, sz);
       }
     }
     ctx.globalAlpha = 1;
@@ -366,12 +402,12 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       kick();
     },
     setData(next, opts) {
-      sets = next; glow = opts.glow; worse = opts.worse; ghosts = opts.ghosts || [];
+      sets = next; glow = opts.glow; worse = opts.worse; ghosts = opts.ghosts || []; route = opts.route || null;
       index(sets[showing] || []);
       // a room is touched when the drawn runs pass through it: the share of rounds that come within reach of its name
       const all = [...sets.without, ...sets.with];
       touched = new Map(callouts.map((c) => [c.name, all.length ? all.filter((r) => near(r.p, c.at, 0.045)).length / all.length : 0]));
-      most = Math.max(1, ...["without", "with"].flatMap((k) => BINS.map((b) => sets[k].filter((r) => r.o === b).length)));
+      most = Math.max(1, ...["without", "with"].flatMap((k) => BINS.map((b) => sets[k].filter((r) => binOf(r) === b).length)));
       t0 = performance.now(); pull = null; landed = 0; poured = false;
       if (W) { drawStill(); drawNames(); clearDone(); }
       setPct();

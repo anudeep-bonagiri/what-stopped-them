@@ -6,7 +6,38 @@
   --grey: #7e8b96;
   --stop: #ffe234;
   --display: "Archivo Variable", "Archivo", "Arial Narrow", sans-serif;
-  color-scheme: light;
+  /* What each colour is doing in the scene. Light: sky walls, ink floor, white runs. */
+  --paper: var(--sky);
+  --text: var(--ink);
+  --floor: var(--ink);
+  --line: var(--white);
+  --key-bg: var(--ink);
+  --key-fg: var(--white);
+  --key-edge: #06304a;
+  --key-stop: var(--stop);
+  --key-dim: var(--grey);
+  --top-rule: var(--ink);
+  color-scheme: light dark;
+}
+/* Dark: the page goes to the ink, the floor of the map is the sky blue and the runs are ink on it. Yellow keeps its one job. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: var(--ink);
+    --text: var(--white);
+    --floor: var(--sky);
+    --line: var(--ink);
+    --key-bg: var(--sky);
+    --key-fg: var(--ink);
+    --key-edge: #176a96;
+    --key-stop: var(--ink);
+    --key-dim: #0c3a55;
+    --top-rule: #25303b;
+  }
+  .scene .mapkey .lt { display: none; }
+  .scene .mapkey .dk { display: inline; }
+  /* the marks are ink on the blue floor, so the key shows them on a chip of floor */
+  .scene .k:not(.wedge) { background: var(--ink); box-shadow: 0 0 0 4px var(--sky); margin: 0 8px 0 10px; }
+  .scene .k.dot { background: var(--sky); border-top-color: var(--ink); height: 2px; }
 }
 * { box-sizing: border-box; }
 html { background: var(--ink); }
@@ -16,14 +47,14 @@ button, select { font: inherit; color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 :focus-visible { outline: 3px solid var(--white); outline-offset: 3px; box-shadow: 0 0 0 6px var(--ink); }
 
-.wait { min-height: 100svh; background: var(--sky); color: var(--ink); padding: 24px; display: grid; align-content: center; justify-items: start; gap: 12px; }
+.wait { min-height: 100svh; background: var(--paper); color: var(--text); padding: 24px; display: grid; align-content: center; justify-items: start; gap: 12px; }
 .wait h1 { font: 800 44px/0.95 var(--display); font-stretch: 70%; }
 
 /* ---------- the scene ---------- */
-/* Phone: one column in reading order. Headline, what it is, the whole map, the counts, the key. */
-.scene { position: relative; min-height: 100svh; overflow: hidden; background: var(--sky); color: var(--ink); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+/* Phone: one column in reading order. Headline, the four, the whole map, the counts, the key. */
+.scene { position: relative; min-height: 100svh; overflow: hidden; background: var(--paper); color: var(--text); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.top { position: absolute; inset: 0 0 auto 0; height: 48px; padding: 0 14px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: var(--white); background: var(--ink); }
+.top { position: absolute; inset: 0 0 auto 0; height: 44px; padding: 0 14px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: var(--white); background: var(--ink); border-bottom: 1px solid var(--top-rule); }
 .name { font-size: 12px; letter-spacing: 0.04em; }
 .clockwrap { display: flex; align-items: center; gap: 8px; }
 .clockwrap small { font-size: 11px; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; width: min-content; text-align: right; }
@@ -31,49 +62,86 @@ button, select { font: inherit; color: inherit; }
 .sound { justify-self: end; background: none; border: 0; padding: 12px 0 12px 12px; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
 .low { position: relative; padding: 0 14px max(16px, env(safe-area-inset-bottom)); }
-.fold { min-height: 100svh; padding: 58px 0 12px; display: flex; flex-direction: column; gap: 8px; }
-.paint h1 { font: 800 clamp(30px, 10vw, 42px) / 0.9 var(--display); font-stretch: 68%; letter-spacing: -0.005em; text-transform: uppercase; white-space: nowrap; padding-left: 0.03em; }
-br.d { display: none; }
-.sub { font-size: 13.5px; line-height: 1.3; max-width: 52ch; margin-top: 8px; }
+.fold { min-height: 100svh; padding: 52px 0 10px; display: flex; flex-direction: column; gap: 5px; }
+.col { display: contents; }
+.paint h1 { font: 800 clamp(27px, 8vw, 36px) / 0.9 var(--display); font-stretch: 68%; letter-spacing: -0.005em; text-transform: uppercase; white-space: nowrap; padding-left: 0.03em; }
+.strap { display: block; font-size: 0.47em; line-height: 1.1; margin-top: 5px; letter-spacing: 0.01em; }
+.sub { font-size: 12.5px; line-height: 1.28; max-width: 56ch; margin-top: 6px; }
 .sub b { font-weight: 700; }
-.fine { font-size: 12px; line-height: 1.35; max-width: 56ch; }
-.fine.d { display: none; }
-.fine.p { margin-top: 14px; }
-.mapbox { flex: 1 1 auto; min-height: 250px; max-height: 96vw; margin: 0 -14px; }
+.fine { font-size: 11px; line-height: 1.35; max-width: 60ch; margin-top: 3px; }
+.fine .d, .sub .d, .mapkey .d { display: none; }
+.fine.below { font-size: 12px; margin-top: 12px; }
+.mapbox { flex: 1 1 auto; min-height: 214px; max-height: 96vw; margin: 0 -14px; }
 
-.tally { display: grid; gap: 4px; position: relative; }
-.win { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; line-height: 1.2; font-size: 13px; padding-right: 100px; min-height: 40px; }
-.win b { font: 800 40px/0.9 var(--display); font-stretch: 70%; }
+/* The four answers that held up, named. Each row moves the scene to that push. */
+.four { display: grid; margin-top: 7px; border-top: 2px solid var(--text); }
+.four > * { display: grid; grid-template-columns: minmax(0, 1fr) 50px 84px 42px 48px; gap: 6px; align-items: center; text-align: left; }
+.fourhead { font-size: 11px; line-height: 1.05; padding: 3px 0 2px; align-items: end; }
+.fourhead span:first-child { font-weight: 700; }
+.four .row { background: none; border: 0; border-top: 1px solid var(--text); border-radius: 0; padding: 0; min-height: 22px; font-size: 12.5px; line-height: 1.1; }
+.four button.row { cursor: pointer; }
+.four .row b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.four .row span:nth-child(n + 3) { font: 800 16px/1 var(--display); font-stretch: 70%; }
+.four .row.on { background: var(--text); color: var(--paper); box-shadow: -6px 0 0 var(--text), 6px 0 0 var(--text); }
+@media (hover: hover) { .four button.row:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* One line under the map that says what each mark is. */
+.mapkey { font-size: 11px; line-height: 1.45; margin: 0; }
+.mapkey .dk { display: none; }
+.k { display: inline-block; vertical-align: middle; margin: 0 4px 0 6px; background: var(--text); }
+.k.thin { width: 16px; height: 1px; }
+.k.thick { width: 16px; height: 4px; }
+.k.sq { width: 7px; height: 7px; }
+.k.bar { width: 12px; height: 3px; }
+.k.dot { width: 16px; height: 0; background: none; border-top: 2px dotted var(--text); }
+.k.wedge { width: 7px; height: 13px; clip-path: polygon(0 0, 100% 0, 100% 30%, 72% 100%, 28% 100%, 0 30%); }
+
+.tally { display: grid; gap: 3px; position: relative; }
+.win { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; line-height: 1.2; font-size: 13px; padding-right: 44px; min-height: 36px; }
+.win b { font: 800 38px/0.9 var(--display); font-stretch: 70%; }
 .win strong { font-weight: 700; display: block; }
-.stack { height: 36px; border-bottom: 3px solid var(--ink); }
+.spike { position: absolute; right: 0; top: 0; width: 34px; height: 36px; }
+.ended { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 2px; }
+.groups { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.groups > p { font-size: 12.5px; font-weight: 700; line-height: 1; }
+.groups > p b { font: 800 17px/1 var(--display); font-stretch: 70%; margin-left: 3px; }
+.stack { height: 14px; border-bottom: 3px solid var(--text); }
 .bins { height: 100%; }
-.binnames { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 11.5px; line-height: 1.1; }
+.binnames { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); font-size: 11px; line-height: 1.1; }
 .binnames li { padding-right: 4px; }
-.binnames b { display: block; font: 800 18px/1 var(--display); font-stretch: 70%; }
-.spike { position: absolute; right: 62px; top: 0; width: 34px; height: 36px; }
-.spikecap { position: absolute; right: 0; top: 2px; width: 62px; font-size: 11px; line-height: 1.15; }
+.binnames b { display: block; font: 800 17px/1 var(--display); font-stretch: 70%; }
 
-.keys { display: flex; gap: 10px; justify-content: safe center; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; }
-.key { flex: none; width: 104px; height: 96px; padding: 7px 6px 6px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; background: var(--ink); color: var(--white); border: 0; border-radius: 10px; box-shadow: 0 5px 0 #06304a; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; transition: transform 90ms ease-out, box-shadow 90ms ease-out; }
-.key[data-main] { width: 190px; }
+/* The hold button, with the two next steps beside it as real buttons. */
+.ctl { display: flex; gap: 10px; align-items: stretch; padding-top: 4px; }
+.is-paid .ctl { flex-direction: column; }
+.keys { flex: 1 1 auto; min-width: 0; display: flex; gap: 10px; overflow-x: auto; padding: 0 2px 7px; scrollbar-width: none; }
+.key { flex: none; width: 112px; height: 72px; padding: 7px 6px 6px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; background: var(--key-bg); color: var(--key-fg); border: 0; border-radius: 10px; box-shadow: 0 5px 0 var(--key-edge); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; transition: transform 90ms ease-out, box-shadow 90ms ease-out; }
+.key[data-main] { flex: 1 0 190px; }
+.is-paid .key[data-main] { flex: none; width: 150px; }
 .key small { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .key .kb { display: none; }
-.key b { font: 800 46px/0.95 var(--display); font-stretch: 70%; align-self: center; }
-.key span { font-size: 11px; line-height: 1.1; text-align: center; text-wrap: balance; }
-.key.on, .key:active { transform: translateY(4px); box-shadow: 0 1px 0 #06304a; }
-.key.on.k-held-up small, .key.on.k-only-cut-plants small { color: var(--stop); }
-.key.k-no-clear-effect small { color: var(--grey); }
+.key b { font: 800 27px/0.95 var(--display); font-stretch: 70%; align-self: center; text-transform: uppercase; text-align: center; }
+.key:not([data-main]) b.th, .is-paid .key b.th { font-size: 19px; }
+.key > span { font-size: 11px; line-height: 1.1; text-align: center; text-wrap: balance; }
+.key.on, .key:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--key-edge); }
+.key.on.k-held-up small, .key.on.k-only-cut-plants small { color: var(--key-stop); }
+.key.k-no-clear-effect small { color: var(--key-dim); }
 .is-paid .key:not([data-main]) { animation: up 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
 .is-paid .key:nth-child(3) { animation-delay: 60ms; }
 .is-paid .key:nth-child(n + 4) { animation-delay: 120ms; }
 @keyframes up { from { transform: translateY(110px); } }
 
-.acts { display: flex; gap: 18px; align-items: center; justify-content: center; font-size: 14px; }
-.acts select { appearance: none; background: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; padding: 12px 2px 6px; max-width: 46vw; font-weight: 700; cursor: pointer; text-overflow: ellipsis; }
+.acts { flex: 0 0 160px; display: grid; gap: 8px; padding-bottom: 7px; font-size: 12.5px; }
+.is-paid .acts { flex: none; grid-template-columns: 1fr 1fr; }
+.acts label { display: grid; }
+.acts select, .acts button { appearance: none; width: 100%; min-height: 40px; background: none; border: 2px solid var(--text); border-radius: 8px; padding: 0 8px; font-weight: 700; text-align: left; cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.acts select { padding-right: 26px; background: linear-gradient(45deg, transparent 50%, var(--text) 50%) right 14px center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, var(--text) 50%) right 8px center / 6px 6px no-repeat; }
+.acts select option { color: #111; background: #fff; }
+@media (hover: hover) { .acts select:hover, .acts button:hover { background-color: var(--text); color: var(--paper); } }
 .plain { background: none; border: 0; border-bottom: 2px solid currentColor; padding: 12px 2px 6px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 
 /* Phone: the verdict lands over the headline it answers, so the map stays clear. */
-.verdict { position: absolute; left: 0; right: 0; top: 48px; min-height: calc(var(--head-h, 150px) + 14px); padding: 12px 14px; background: var(--white); color: var(--ink); animation: slap 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; transform-origin: 0 0; z-index: 1; }
+.verdict { position: absolute; left: 0; right: 0; top: 44px; min-height: calc(var(--head-h, 150px) + 12px); padding: 10px 14px; background: var(--white); color: var(--ink); animation: slap 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; transform-origin: 0 0; z-index: 1; }
 .verdict strong { display: block; font: 800 44px/0.9 var(--display); font-stretch: 68%; text-transform: uppercase; }
 .verdict p { font-size: 13px; line-height: 1.3; margin-top: 6px; }
 .verdict .note { font-weight: 700; margin-top: 2px; }
@@ -81,43 +149,54 @@ br.d { display: none; }
 .verdict.v-no-clear-effect { background: var(--grey); }
 @keyframes slap { from { transform: scale(0.94); opacity: 0; } }
 
-.site { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; background: none; border: 2px solid var(--white); border-radius: 0; color: var(--white); font: 800 18px/1 var(--display); font-stretch: 70%; cursor: pointer; }
-.site.here { display: grid; place-items: center; background: var(--white); color: var(--ink); cursor: default; }
-@media (hover: hover) { button.site:hover { background: var(--white); color: var(--ink); } }
+.site { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; background: none; border: 2px solid var(--line); border-radius: 0; color: var(--line); font: 800 17px/1 var(--display); font-stretch: 70%; cursor: pointer; }
+.site.here { display: grid; place-items: center; background: var(--line); color: var(--floor); cursor: default; }
+@media (hover: hover) { button.site:hover { background: var(--line); color: var(--floor); } }
 
 @media (min-width: 900px) {
-  .scene { height: 100svh; min-height: 640px; }
-  .top { background: none; color: var(--ink); height: 56px; padding: 0 28px; }
+  .scene { height: 100svh; min-height: 700px; }
+  .top { background: none; color: var(--text); height: 56px; padding: 0 28px; border: 0; }
   .clock { font-size: 34px; }
   .name, .sound { font-size: 13px; }
   .low { position: static; padding: 0; }
   .fold { display: contents; }
   .mapbox { display: none; }
-  .head { position: absolute; left: 30px; top: 76px; width: min(31vw, 400px); }
-  .paint h1 { font-size: min(8.6svh, 6.2vw); }
-  br.d { display: inline; }
-  br.p { display: none; }
-  .sub { font-size: 15px; margin-top: 16px; }
-  .fine.d { display: block; margin-top: 10px; font-size: 12.5px; }
-  .fine.p { display: none; }
-  .tally { position: absolute; left: 30px; bottom: 28px; width: min(31vw, 400px); gap: 6px; }
-  .win { font-size: 14px; padding-right: 0; }
-  .win b { font-size: 60px; }
-  .stack { height: 76px; padding-right: 104px; }
-  .spike { right: 30px; top: auto; bottom: 46px; width: 60px; height: 76px; }
-  .spikecap { top: auto; bottom: 4px; right: 0; width: 104px; white-space: nowrap; text-align: right; line-height: 1; }
-  .binnames { font-size: 12px; padding-right: 104px; }
+  .col { position: absolute; left: 30px; top: 64px; bottom: 22px; width: min(31vw, 400px); display: flex; flex-direction: column; gap: clamp(12px, 3svh, 30px); }
+  .paint h1 { font-size: min(6.4svh, 4vw); }
+  .sub { font-size: 14px; margin-top: 10px; }
+  .four { margin-top: 12px; }
+  .four > * { grid-template-columns: minmax(0, 1fr) 56px 88px 46px 54px; }
+  .four .row { min-height: 28px; font-size: 13.5px; }
+  .four .row span:nth-child(n + 3) { font-size: 18px; }
+  .fine { font-size: 12px; margin-top: 8px; }
+  .fine .d, .sub .d, .mapkey .d { display: inline; }
+  .fine .p, .fine.below { display: none; }
+  .mapkey { position: absolute; left: calc(34vw - 30px); width: calc(66vw - 28px); bottom: 104px; text-align: center; font-size: 12px; }
+  .tally { gap: 5px; }
+  .win { font-size: 14px; padding-right: 60px; }
+  .win b { font-size: 54px; }
+  .spike { right: 0; top: 0; width: 50px; height: 52px; }
+  .stack { height: clamp(22px, 4.4svh, 44px); }
+  .groups > p { font-size: 13px; }
+  .binnames { font-size: 12px; }
   .binnames b { font-size: 20px; }
-  .keys { position: absolute; left: 34%; right: 240px; bottom: 22px; overflow: visible; }
-  .acts { position: absolute; right: 28px; bottom: 30px; display: grid; justify-items: end; gap: 6px; }
-  .acts select { max-width: 200px; }
-  .verdict { left: auto; right: 28px; top: 76px; width: 330px; min-height: 0; }
+  .ctl, .is-paid .ctl { position: absolute; left: 34%; right: 28px; bottom: 16px; flex-direction: row; justify-content: center; gap: 14px; padding: 0; }
+  .keys { flex: none; overflow: visible; padding-bottom: 5px; }
+  .key { width: 104px; height: 96px; }
+  .key[data-main], .is-paid .key[data-main] { flex: none; width: 190px; }
+  .key b { font-size: 46px; }
+  .acts, .is-paid .acts { flex: 0 0 190px; grid-template-columns: 1fr; align-content: center; padding-bottom: 5px; font-size: 14px; }
+  .acts select, .acts button { min-height: 44px; }
+  .verdict { left: auto; right: 28px; top: 76px; width: 330px; min-height: 0; padding: 12px 14px; }
   .site { width: 44px; height: 44px; margin: -22px 0 0 -22px; font-size: 24px; }
 }
-/* The keyboard hint is for machines that have one. A touch screen is told to press and hold. */
+/* The key cap letter is for machines with a keyboard. A touch screen gets the ability's name and is told to press and hold. */
 @media (min-width: 900px) and (hover: hover) and (pointer: fine) {
   .key .kb { display: inline; }
   .key .th { display: none; }
+}
+@media (min-width: 900px) and (not ((hover: hover) and (pointer: fine))) {
+  .key b { font-size: 27px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
