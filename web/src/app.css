@@ -20,34 +20,44 @@ button, select { font: inherit; color: inherit; }
 .wait h1 { font: 800 44px/0.95 var(--display); font-stretch: 70%; }
 
 /* ---------- the scene ---------- */
-.scene { position: relative; height: 100svh; min-height: 600px; overflow: hidden; background: var(--sky); color: var(--ink); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+/* Phone: one column in reading order. Headline, what it is, the whole map, the counts, the key. */
+.scene { position: relative; min-height: 100svh; overflow: hidden; background: var(--sky); color: var(--ink); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .top { position: absolute; inset: 0 0 auto 0; height: 48px; padding: 0 14px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: var(--white); background: var(--ink); }
 .name { font-size: 12px; letter-spacing: 0.04em; }
+.clockwrap { display: flex; align-items: center; gap: 8px; }
+.clockwrap small { font-size: 11px; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; width: min-content; text-align: right; }
 .clock { font: 800 26px/1 var(--display); font-stretch: 70%; letter-spacing: 0.02em; min-width: 3ch; text-align: center; }
 .sound { justify-self: end; background: none; border: 0; padding: 12px 0 12px 12px; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
-.low { position: absolute; inset: auto 0 0 0; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 150px 1fr; grid-template-areas: "tally paint" "sub sub" "keys keys" "acts acts"; gap: 8px 14px; align-items: end; }
-.paint { grid-area: paint; }
-.paint h1 { font: 800 clamp(30px, 9.6vw, 44px) / 0.9 var(--display); font-stretch: 68%; letter-spacing: -0.005em; text-transform: uppercase; }
-.paint h1 span { display: block; white-space: nowrap; }
-.sub { grid-area: sub; font-size: 13.5px; line-height: 1.32; max-width: 46ch; }
+.low { position: relative; padding: 0 14px max(16px, env(safe-area-inset-bottom)); }
+.fold { min-height: 100svh; padding: 58px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.paint h1 { font: 800 clamp(30px, 10vw, 42px) / 0.9 var(--display); font-stretch: 68%; letter-spacing: -0.005em; text-transform: uppercase; white-space: nowrap; padding-left: 0.03em; }
+br.d { display: none; }
+.sub { font-size: 13.5px; line-height: 1.3; max-width: 52ch; margin-top: 8px; }
 .sub b { font-weight: 700; }
+.fine { font-size: 12px; line-height: 1.35; max-width: 56ch; }
+.fine.d { display: none; }
+.fine.p { margin-top: 14px; }
+.mapbox { flex: 1 1 auto; min-height: 250px; max-height: 96vw; margin: 0 -14px; }
 
-.tally { grid-area: tally; display: grid; gap: 4px; position: relative; }
-.win { display: grid; line-height: 1.1; font-size: 11.5px; }
+.tally { display: grid; gap: 4px; position: relative; }
+.win { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; line-height: 1.2; font-size: 13px; padding-right: 100px; min-height: 40px; }
 .win b { font: 800 40px/0.9 var(--display); font-stretch: 70%; }
-.win .side { font-weight: 700; }
-.stack { display: grid; grid-template-columns: 1fr; gap: 4px; height: 64px; border-bottom: 3px solid var(--ink); }
-.binnames { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; font-size: 11px; line-height: 1.05; letter-spacing: -0.02em; }
-.spike { position: absolute; right: 0; top: 0; width: 52px; height: 32px; }
-.binnames i { font-style: normal; display: none; }
-.binnames b { display: block; letter-spacing: 0; font: 800 15px/1 var(--display); font-stretch: 70%; }
+.win strong { font-weight: 700; display: block; }
+.stack { height: 36px; border-bottom: 3px solid var(--ink); }
+.bins { height: 100%; }
+.binnames { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 11.5px; line-height: 1.1; }
+.binnames li { padding-right: 4px; }
+.binnames b { display: block; font: 800 18px/1 var(--display); font-stretch: 70%; }
+.spike { position: absolute; right: 62px; top: 0; width: 34px; height: 36px; }
+.spikecap { position: absolute; right: 0; top: 2px; width: 62px; font-size: 11px; line-height: 1.15; }
 
-.keys { grid-area: keys; display: flex; gap: 10px; justify-content: safe center; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
+.keys { display: flex; gap: 10px; justify-content: safe center; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; }
 .key { flex: none; width: 104px; height: 96px; padding: 7px 6px 6px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; background: var(--ink); color: var(--white); border: 0; border-radius: 10px; box-shadow: 0 5px 0 #06304a; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; transition: transform 90ms ease-out, box-shadow 90ms ease-out; }
-.key[data-main] { width: 148px; }
-.key small { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.key[data-main] { width: 190px; }
+.key small { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.key .kb { display: none; }
 .key b { font: 800 46px/0.95 var(--display); font-stretch: 70%; align-self: center; }
 .key span { font-size: 11px; line-height: 1.1; text-align: center; text-wrap: balance; }
 .key.on, .key:active { transform: translateY(4px); box-shadow: 0 1px 0 #06304a; }
@@ -58,13 +68,12 @@ button, select { font: inherit; color: inherit; }
 .is-paid .key:nth-child(n + 4) { animation-delay: 120ms; }
 @keyframes up { from { transform: translateY(110px); } }
 
-.acts { grid-area: acts; display: none; gap: 18px; align-items: center; justify-content: center; font-size: 14px; }
-.is-touched .acts { display: flex; }
-.is-touched .sub { display: none; }
+.acts { display: flex; gap: 18px; align-items: center; justify-content: center; font-size: 14px; }
 .acts select { appearance: none; background: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; padding: 12px 2px 6px; max-width: 46vw; font-weight: 700; cursor: pointer; text-overflow: ellipsis; }
 .plain { background: none; border: 0; border-bottom: 2px solid currentColor; padding: 12px 2px 6px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 
-.verdict { position: absolute; left: 14px; right: 14px; top: 60px; padding: 12px 14px 12px; background: var(--white); color: var(--ink); animation: slap 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; transform-origin: 0 0; }
+/* Phone: the verdict lands over the headline it answers, so the map stays clear. */
+.verdict { position: absolute; left: 0; right: 0; top: 48px; min-height: calc(var(--head-h, 150px) + 14px); padding: 12px 14px; background: var(--white); color: var(--ink); animation: slap 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; transform-origin: 0 0; z-index: 1; }
 .verdict strong { display: block; font: 800 44px/0.9 var(--display); font-stretch: 68%; text-transform: uppercase; }
 .verdict p { font-size: 13px; line-height: 1.3; margin-top: 6px; }
 .verdict .note { font-weight: 700; margin-top: 2px; }
@@ -72,32 +81,43 @@ button, select { font: inherit; color: inherit; }
 .verdict.v-no-clear-effect { background: var(--grey); }
 @keyframes slap { from { transform: scale(0.94); opacity: 0; } }
 
-.site { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; background: none; border: 2px solid var(--white); border-radius: 0; color: var(--white); font: 800 24px/1 var(--display); font-stretch: 70%; cursor: pointer; }
+.site { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; background: none; border: 2px solid var(--white); border-radius: 0; color: var(--white); font: 800 18px/1 var(--display); font-stretch: 70%; cursor: pointer; }
 .site.here { display: grid; place-items: center; background: var(--white); color: var(--ink); cursor: default; }
 @media (hover: hover) { button.site:hover { background: var(--white); color: var(--ink); } }
 
 @media (min-width: 900px) {
+  .scene { height: 100svh; min-height: 640px; }
   .top { background: none; color: var(--ink); height: 56px; padding: 0 28px; }
   .clock { font-size: 34px; }
   .name, .sound { font-size: 13px; }
-  .low { position: static; display: block; padding: 0; }
-  .paint { position: absolute; left: 28px; top: 84px; }
-  .paint h1 { font-size: min(9.4svh, 6.6vw); }
-  .sub { position: absolute; left: 30px; top: calc(84px + 4 * 0.9 * min(9.4svh, 6.6vw) + 18px); width: min(30vw, 380px); font-size: 15px; }
-  .is-touched .sub { display: block; }
-  .tally { position: absolute; left: 30px; bottom: 30px; width: min(31vw, 400px); gap: 6px; }
-  .win { font-size: 13px; }
-  .win b { font-size: 64px; }
-  .stack { height: 112px; padding-right: 114px; }
-  .spike { top: auto; bottom: 46px; width: 110px; height: 112px; }
-  .binnames i { display: inline; }
-  .binnames { letter-spacing: 0; }
-  .binnames { font-size: 11.5px; padding-right: 114px; }
+  .low { position: static; padding: 0; }
+  .fold { display: contents; }
+  .mapbox { display: none; }
+  .head { position: absolute; left: 30px; top: 76px; width: min(31vw, 400px); }
+  .paint h1 { font-size: min(8.6svh, 6.2vw); }
+  br.d { display: inline; }
+  br.p { display: none; }
+  .sub { font-size: 15px; margin-top: 16px; }
+  .fine.d { display: block; margin-top: 10px; font-size: 12.5px; }
+  .fine.p { display: none; }
+  .tally { position: absolute; left: 30px; bottom: 28px; width: min(31vw, 400px); gap: 6px; }
+  .win { font-size: 14px; padding-right: 0; }
+  .win b { font-size: 60px; }
+  .stack { height: 76px; padding-right: 104px; }
+  .spike { right: 30px; top: auto; bottom: 46px; width: 60px; height: 76px; }
+  .spikecap { top: auto; bottom: 4px; right: 0; width: 104px; white-space: nowrap; text-align: right; line-height: 1; }
+  .binnames { font-size: 12px; padding-right: 104px; }
   .binnames b { font-size: 20px; }
   .keys { position: absolute; left: 34%; right: 240px; bottom: 22px; overflow: visible; }
   .acts { position: absolute; right: 28px; bottom: 30px; display: grid; justify-items: end; gap: 6px; }
   .acts select { max-width: 200px; }
-  .verdict { left: auto; right: 28px; top: 76px; width: 330px; }
+  .verdict { left: auto; right: 28px; top: 76px; width: 330px; min-height: 0; }
+  .site { width: 44px; height: 44px; margin: -22px 0 0 -22px; font-size: 24px; }
+}
+/* The keyboard hint is for machines that have one. A touch screen is told to press and hold. */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .key .kb { display: inline; }
+  .key .th { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

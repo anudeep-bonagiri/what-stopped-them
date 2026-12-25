@@ -46,7 +46,9 @@ export function makeRound(r) {
 export function createScene(canvas, { floor, callouts, reduced, els, onPoured, onLand }) {
   const ctx = canvas.getContext("2d");
   const floorPath = new Path2D(floor);
-  const still = document.createElement("canvas"); // walls, floor, names
+  const still = document.createElement("canvas"); // walls and floor
+  const names = document.createElement("canvas"); // callout names, drawn over the lines on a dark chip
+  const nctx = names.getContext("2d");
   const done = document.createElement("canvas"); // every finished line of the current pour
   const sctx = still.getContext("2d");
   const dctx = done.getContext("2d");
@@ -63,7 +65,7 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
   let baked = 0;
   let landed = 0;
   let poured = false;
-  let team = null, ghosts = [], liveNames = [];
+  let team = null, ghosts = [], touched = new Map(), most = 1;
   let raf = 0, alive = true, lean = 0, pctShown = null, pctFrom = 0, pctTo = 0, pctAt = 0;
 
   const X = (u) => view.ox + u * view.s;
@@ -77,10 +79,19 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
     return { rs, dur: pace.dur, gap, end: (rs.length - 1) * gap + pace.dur + FLY_MS };
   };
 
+  // The biggest tick that still lets the fullest bin fit in the height it has.
+  function pitchFor(colW, h) {
+    for (let p = Math.min(10, Math.floor(colW / 11)); p > 3; p--) {
+      const per = Math.max(1, Math.floor((colW - p) / p));
+      if (Math.ceil(most / per) * p <= h) return p;
+    }
+    return 3;
+  }
+
   function slotOf(bin, k) {
     if (!binsRect) return [0, 0, 3];
     const colW = binsRect.w / BINS.length;
-    const pitch = Math.max(4, Math.floor(colW / 11));
+    const pitch = pitchFor(colW, binsRect.h);
     const per = Math.max(1, Math.floor((colW - pitch) / pitch));
     const x = binsRect.x + BINS.indexOf(bin) * colW + (k % per) * pitch;
     const y = binsRect.y + binsRect.h - pitch - Math.floor(k / per) * pitch;
@@ -144,32 +155,37 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       sctx.setLineDash([]);
       sctx.globalAlpha = 1;
     }
+  }
+
+  const near = (line, [u, v], r) => line.some(([a, b]) => Math.hypot(a - u, b - v) < r);
+
+  // Names sit on top of the lines on a small dark chip. Only rooms the drawn runs pass through get one.
+  function drawNames() {
+    nctx.setTransform(1, 0, 0, 1, 0, 0);
+    nctx.clearRect(0, 0, names.width, names.height);
+    nctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const size = 11;
-    sctx.font = `500 ${size}px "Archivo Variable", Archivo, sans-serif`;
-    sctx.textAlign = "center";
-    sctx.textBaseline = "middle";
-    try { sctx.letterSpacing = "0.06em"; } catch { /* older browsers draw it tighter */ }
+    nctx.font = `600 ${size}px "Archivo Variable", Archivo, sans-serif`;
+    nctx.textAlign = "center";
+    nctx.textBaseline = "middle";
+    try { nctx.letterSpacing = "0.06em"; } catch { /* older browsers draw it tighter */ }
     const boxes = [];
-    const order = [...callouts].sort((a, b) => liveNames.includes(b.name) - liveNames.includes(a.name));
-    for (const c of order) {
-      if (view.wide && / Site$/.test(c.name)) continue; // the site squares carry these
-      const x = X(c.at[0]), y = Y(c.at[1]);
-      if (x < 30 || x > W - 30 || y < 58 || (view.cut && y > view.cut - 10)) continue;
+    const list = callouts
+      .filter((c) => !/ Site$/.test(c.name)) // the site squares carry these
+      .map((c) => ({ c, live: touched.get(c.name) || 0, ghost: ghosts.some((g) => near(g.line, c.at, 0.06)) }))
+      .filter((x) => x.live >= 0.12 || x.ghost)
+      .sort((a, b) => b.live - a.live);
+    for (const { c, live } of list) {
       const text = c.name.toUpperCase();
-      const half = sctx.measureText(text).width / 2 + 5;
-      if (boxes.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < 15)) continue;
+      const half = nctx.measureText(text).width / 2 + 5;
+      const x = clamp(X(c.at[0]), half + 4, W - half - 4), y = Y(c.at[1]);
+      if (y < 60 || y > H - 12) continue;
+      if (boxes.some((b) => Math.abs(b.x - x) < b.half + half + 2 && Math.abs(b.y - y) < 18)) continue;
       boxes.push({ x, y, half });
-      sctx.save();
-      sctx.translate(view.ox, view.oy);
-      sctx.scale(view.s / 1000, view.s / 1000);
-      const onFloor = sctx.isPointInPath(floorPath, x * dpr, y * dpr, "evenodd");
-      sctx.restore();
-      sctx.fillStyle = onFloor ? (liveNames.includes(c.name) ? WHITE : GREY) : INK;
-      sctx.fillText(text, x, y);
-    }
-    if (view.cut) { // phone: the wall below the lane carries the lettering
-      sctx.fillStyle = SKY;
-      sctx.fillRect(0, view.cut, W, H - view.cut);
+      nctx.fillStyle = INK;
+      nctx.fillRect(Math.round(x - half), Math.round(y - 8), Math.round(half * 2), 16);
+      nctx.fillStyle = live >= 0.12 ? WHITE : GREY;
+      nctx.fillText(text, x, y + 0.5);
     }
   }
 
@@ -261,9 +277,14 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       }
     }
 
+    if (!team) { // with a team picked its thick rounds go over the names instead
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(names, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
     // ticks: in flight from the end of the line, then stacked in their bin
     let nowLanded = 0;
-    const counts = { planted: 0, held: 0, wiped: 0, turned_back: 0 };
     for (let i = 0; i < rs.length; i++) {
       const r = rs[i];
       const since = el - (i * gap + dur);
@@ -274,7 +295,6 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       ctx.globalAlpha = back;
       if (k >= 1) {
         nowLanded++;
-        counts[r.o]++;
         ctx.fillRect(sx, sy, sz, r.o === "planted" ? sz : Math.max(2, sz * 0.5));
       } else {
         const last = r.p[r.p.length - 1];
@@ -286,7 +306,6 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
     ctx.globalAlpha = 1;
     if (nowLanded > landed && back === 1) onLand?.(nowLanded - landed);
     landed = nowLanded;
-    if (els.counts) BINS.forEach((b) => { const e = els.counts[b]; if (e && e.textContent !== String(counts[b])) e.textContent = counts[b]; });
 
     // the team's own rounds, thick, over the faint pool
     if (team) {
@@ -330,8 +349,8 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
 
   function setPct() {
     const rs = sets[mode] || [];
-    pctFrom = pctShown ?? 0;
     pctTo = rs.length ? Math.round((100 * rs.filter((r) => r.w).length) / rs.length) : 0;
+    pctFrom = pctShown ?? pctTo; // the first figure is shown at once, later ones roll
     pctAt = performance.now();
   }
 
@@ -340,16 +359,21 @@ export function createScene(canvas, { floor, callouts, reduced, els, onPoured, o
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = w; H = h; view = nextView;
       binsRect = rects.bins; spikeRect = rects.spike;
-      for (const c of [canvas, still, done]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+      for (const c of [canvas, still, done, names]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
       drawStill();
+      drawNames();
       clearDone();
       kick();
     },
     setData(next, opts) {
-      sets = next; glow = opts.glow; worse = opts.worse; ghosts = opts.ghosts || []; liveNames = opts.liveNames || [];
+      sets = next; glow = opts.glow; worse = opts.worse; ghosts = opts.ghosts || [];
       index(sets[showing] || []);
+      // a room is touched when the drawn runs pass through it: the share of rounds that come within reach of its name
+      const all = [...sets.without, ...sets.with];
+      touched = new Map(callouts.map((c) => [c.name, all.length ? all.filter((r) => near(r.p, c.at, 0.045)).length / all.length : 0]));
+      most = Math.max(1, ...["without", "with"].flatMap((k) => BINS.map((b) => sets[k].filter((r) => r.o === b).length)));
       t0 = performance.now(); pull = null; landed = 0; poured = false;
-      if (W) { drawStill(); clearDone(); }
+      if (W) { drawStill(); drawNames(); clearDone(); }
       setPct();
       kick();
     },

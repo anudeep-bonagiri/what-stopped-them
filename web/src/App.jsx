@@ -8,7 +8,9 @@ import { MIN_ROUNDS, fairRows, gapText, groupOf, groupWords, pct, signed, teamLi
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const onImage = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
 const NUMBER = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-const BIN_WORDS = { planted: ["", "planted"], held: ["defence ", "held"], wiped: ["defence ", "wiped"], turned_back: ["", "turned", " back"] };
+const BIN_WORDS = { planted: "Spike planted", held: "Defence held", wiped: "Defence wiped out", turned_back: "Attackers turned back" };
+// '2026-03-27' -> '27 Mar 2026'
+const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const PASSED = ["held up", "only cut plants"];
 
 const VERDICT_WORDS = {
@@ -205,8 +207,8 @@ export default function App() {
   const real = !!lanes?.[sceneKey];
 
   // ---- the scene ----
-  const sceneEl = useRef(null), canvasEl = useRef(null), binsEl = useRef(null), spikeEl = useRef(null), lowEl = useRef(null);
-  const clockEl = useRef(null), pctEl = useRef(null), countEls = useRef({});
+  const sceneEl = useRef(null), canvasEl = useRef(null), binsEl = useRef(null), spikeEl = useRef(null), mapEl = useRef(null), headEl = useRef(null);
+  const clockEl = useRef(null), pctEl = useRef(null);
   const engine = useRef(null);
   const soundOn = useRef(false);
   soundOn.current = sound;
@@ -219,7 +221,7 @@ export default function App() {
       floor: haven.floor,
       callouts: haven.callouts,
       reduced,
-      els: { clock: clockEl.current, pct: pctEl.current, counts: countEls.current },
+      els: { clock: clockEl.current, pct: pctEl.current },
       onPoured: (which) => which === "with" && setPaid(true),
       onLand: () => soundOn.current && click(),
     });
@@ -246,7 +248,6 @@ export default function App() {
       glow: PASSED.includes(active.verdict),
       worse: active.verdict === "went worse",
       ghosts,
-      liveNames: haven.callouts.filter((x) => x.name.startsWith(`${site} `)).map((x) => x.name),
     });
   }, [sets, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -261,36 +262,29 @@ export default function App() {
   }, [paths, t, team, key, site, group, groups, down, active]);
   useEffect(() => { engine.current?.setTeam(teamRounds); }, [teamRounds, ready]);
 
-  // Fit the map: a phone zooms to the live lane above the lettering, a laptop shows all of Haven.
+  // Fit the map: all of Haven, the way the game shows it. A phone fits it to the width between the words and the counts.
   const measure = useCallback(() => {
     const el = sceneEl.current;
     if (!el || !engine.current) return;
     const r = el.getBoundingClientRect();
     const rel = (x) => { const b = x.getBoundingClientRect(); return { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height }; };
     const wide = r.width >= 900;
-    let area, bounds, cut = null;
-    if (wide) {
-      area = { x: r.width * 0.34, y: 60, w: r.width * 0.66 - 24, h: r.height - 60 - 150 };
-      bounds = [0.03, 0.075, 0.975, 0.935];
-    } else {
-      cut = lowEl.current.getBoundingClientRect().top - r.top;
-      area = { x: 0, y: 48, w: r.width, h: cut - 48 };
-      const pts = [...(counts?.pushes?.[key]?.line || []), pooled.sites[site] || [0.5, 0.5]];
-      const us = pts.map((p) => p[0]), vs = pts.map((p) => p[1]);
-      bounds = [Math.min(...us) - 0.13, Math.min(...vs) - 0.1, Math.max(...us) + 0.1, Math.max(...vs) + 0.115];
-    }
+    const bounds = [0.03, 0.075, 0.975, 0.935];
+    const area = wide ? { x: r.width * 0.34, y: 60, w: r.width * 0.66 - 24, h: r.height - 60 - 150 } : rel(mapEl.current);
     const s = Math.min(area.w / (bounds[2] - bounds[0]), area.h / (bounds[3] - bounds[1]));
     const ox = area.x + (area.w - s * (bounds[2] - bounds[0])) / 2 - bounds[0] * s;
-    const oy = wide ? area.y + (area.h - s * (bounds[3] - bounds[1])) / 2 - bounds[1] * s : cut - bounds[3] * s;
-    engine.current.resize(r.width, r.height, { s, ox, oy, cut, wide }, { bins: rel(binsEl.current), spike: rel(spikeEl.current) });
+    const oy = area.y + (area.h - s * (bounds[3] - bounds[1])) / 2 - bounds[1] * s;
+    el.style.setProperty("--head-h", `${headEl.current.getBoundingClientRect().height}px`);
+    engine.current.resize(r.width, r.height, { s, ox, oy, wide }, { bins: rel(binsEl.current), spike: rel(spikeEl.current) });
     setBox((b) => (b && b.s === s && b.ox === ox && b.oy === oy ? b : { s, ox, oy, wide }));
-  }, [counts, key, site, pooled]);
+  }, []);
   useLayoutEffect(() => {
     if (!ready) return;
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(sceneEl.current);
-    ro.observe(lowEl.current);
+    ro.observe(mapEl.current);
+    ro.observe(headEl.current);
     return () => ro.disconnect();
   }, [ready, measure, paid, touched, keys.length, box && 1]);
 
@@ -345,7 +339,9 @@ export default function App() {
   const shown = showFew ? rows : judged;
   const lineWords = line && t ? lineText(line, t.name, site) : "";
   const side = down ? "with" : "without";
-  const sideCounts = c?.[side];
+  const drawn = sets?.[side] || [];
+  const wins = drawn.filter((r) => r.w).length;
+  const dates = counts?.dates;
   const name = active ? abilityName(active.response) : "";
   const shownKeys = paid || touched && keys.length === 1 ? keys : keys.slice(0, 1);
   const hooks = teamRounds ? { "data-team-rounds": teamRounds.length, "data-offmap": 0 } : {};
@@ -354,7 +350,14 @@ export default function App() {
     setTouched(true);
     setTimeout(() => document.querySelector("[data-plan]")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }), 60);
   };
-  const otherSites = box?.wide ? Object.keys(pooled.sites) : [];
+  // Where the rounds come from, what a fair round is, and how far the result has been checked.
+  const fine = (cls) => (
+    <p className={cls}>
+      {pooled.games} pro games{dates ? `, ${day(dates[0])} to ${day(dates[1])}` : ""}. Each comparison uses only rounds with a full buy on both
+      teams and matching numbers of players alive. No result is confirmed on the newest rounds alone (from {day(pooled.rules.holdout_from)}).
+    </p>
+  );
+  const otherSites = box ? Object.keys(pooled.sites) : [];
 
   return (
     <main className={planOpen ? "has-plan" : ""}>
@@ -362,7 +365,7 @@ export default function App() {
         <canvas ref={canvasEl} {...hooks} aria-label={`Minimap of ${mapName} with attacker runs on ${site} site`} role="img" />
         <div className="top">
           <span className="name">What Stopped Them</span>
-          <span className="clock" ref={clockEl} aria-label="Round clock">1:40</span>
+          <span className="clockwrap"><small>Round clock</small><span className="clock" ref={clockEl}>1:40</span></span>
           <button className="sound" aria-pressed={sound} onClick={() => { if (!sound) wake(); setSound(!sound); }}>
             Sound {sound ? "on" : "off"}
           </button>
@@ -385,39 +388,47 @@ export default function App() {
               {name}: {VERDICT_WORDS[active.verdict][1]}. Round wins {gapText(active.win_gap, active.win_range)} points.{" "}
               {active.n_resp} rounds with, {active.n_none} without.
             </p>
-            <p className="note">Not confirmed on the newest rounds alone.</p>
+            <p className="note">Not confirmed on the newest rounds alone (from {day(pooled.rules.holdout_from)}).</p>
           </div>
         )}
 
-        <div className="low" ref={lowEl}>
-          <div className="tally">
-            <p className="win">
-              <b ref={pctEl}>0%</b>
-              <span>attackers won{sideCounts ? `, ${sideCounts.attackers_won} of ${sideCounts.n}` : ""}</span>
-              <span className="side">{down ? `with ${name.replace(/ \(.*/, "")}` : "no response"}</span>
-            </p>
-            <div className="stack">
-              <div className="bins" ref={binsEl} />
-              <div className="spike" ref={spikeEl} />
+        <div className="low">
+          <div className="fold">
+            <div className="head" ref={headEl}>
+              <div className="paint">
+                <h1>
+                  {pooled.fair.length} answers <br />tried on <br className="d" />{mapName}. <br className="p" />{NUMBER[heldUp] || heldUp} <br className="d" />held up.
+                </h1>
+              </div>
+              <p className="sub">
+                {!c
+                  ? "The round counts for this scene are not loaded, so nothing is drawn."
+                  : `Pro VALORANT, map ${mapName}. We tested ${pooled.fair.length} pairings of a bomb site attack and a defender ability cast just before it. ${NUMBER[heldUp] || heldUp} clearly cut how often attackers won.`}
+                {c && !real && <b> Lines drawn from counts. Round paths are not connected on this link.</b>}
+              </p>
+              {fine("fine d")}
             </div>
-            <ol className="binnames">
-              {BINS.map((b) => (
-                <li key={b}><b ref={(el) => { countEls.current[b] = el; }}>0</b><i>{BIN_WORDS[b][0]}</i>{BIN_WORDS[b][1]}<i>{BIN_WORDS[b][2]}</i></li>
-              ))}
-            </ol>
-          </div>
 
-          <div className="paint">
-            <h1>
-              <span>{pooled.fair.length} answers</span> <span>tried on</span> <span>{mapName}. {NUMBER[heldUp] || heldUp}</span> <span>held up.</span>
-            </h1>
-          </div>
-          <p className="sub">
-            {!c
-              ? "The round counts for this scene are not loaded, so nothing is drawn."
-              : `Hold the key and the ${real ? "real rounds" : "rounds"} change. ${pooled.games} pro games, fair rounds only. Not confirmed on the newest rounds.`}
-            {c && !real && <b> Lines drawn from counts. Round paths are not connected on this link.</b>}
-          </p>
+            <div className="mapbox" ref={mapEl} />
+
+            <div className="tally">
+              <p className="win">
+                <b ref={pctEl}>0%</b>
+                <span>
+                  <strong>{down ? `With ${name.replace(/ \(.*/, "")}:` : "No defender ability:"}</strong> attackers won {wins} of {drawn.length} rounds.
+                </span>
+              </p>
+              <div className="stack">
+                <div className="bins" ref={binsEl} />
+              </div>
+              <ol className="binnames">
+                {BINS.map((b) => (
+                  <li key={b}><b>{drawn.filter((r) => r.o === b).length}</b>{BIN_WORDS[b]}</li>
+                ))}
+              </ol>
+              <div className="spike" ref={spikeEl} />
+              <span className="spikecap">The Spike (the bomb)</span>
+            </div>
 
           <div className="keys" role="group" aria-label={`Defender responses on ${site} site, ${groupWords(group, groups)}`}>
             {shownKeys.map((f, i) => {
@@ -434,12 +445,13 @@ export default function App() {
                   onClick={(e) => { if (e.detail === 0) { setResponse(f.response); setTouched(true); setLatched(!(latched && active?.response === f.response)); } }}
                   onContextMenu={(e) => e.preventDefault()}
                 >
-                  <small>{paid ? VERDICT_WORDS[f.verdict][0] : "hold"}</small>
+                  <small>{paid ? VERDICT_WORDS[f.verdict][0] : <><span className="th">Press and hold</span><span className="kb">Hold {haven.keys[f.response]}, or press here</span></>}</small>
                   <b>{haven.keys[f.response] || "?"}</b>
                   <span>{abilityName(f.response)}</span>
                 </button>
               );
             })}
+          </div>
           </div>
 
           <div className="acts">
@@ -454,6 +466,7 @@ export default function App() {
             </label>
             <button className="plain" onClick={openPlan}>Print the plan</button>
           </div>
+          {fine("fine p")}
         </div>
       </section>
 
