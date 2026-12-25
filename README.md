@@ -8,7 +8,7 @@ Licence: MIT, see [LICENSE](LICENSE). The licence covers the code. The GRID matc
 
 ## Try it without the match data
 
-You need Python 3.10 or newer, Node 18 or newer, and make. This block sets up, runs the tests and builds the page:
+You need Python 3, Node and make. Tested on Python 3.13 and Node 24 on macOS. This block sets up, runs the tests and builds the page:
 
 ```
 python3 -m venv .venv
