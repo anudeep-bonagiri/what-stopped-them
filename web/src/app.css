@@ -22,3 +22,6 @@ td em { color: #9aa7b4; font-style: normal; }
 .grid > * { min-width: 0; }
 .table { overflow-x: auto; }
 button { min-height: 44px; }
+.fair { margin-top: 18px; }
+.fair tbody tr { cursor: default; }
+tr.noise { color: #7d8894; }

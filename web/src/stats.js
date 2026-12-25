@@ -2,14 +2,14 @@
 export const MIN_ROUNDS = 20;
 
 export function toCells(pooled) {
-  return pooled.cells.map(([team, site, bucket, buy, response, n, planted, turned_back, held, attackers_won]) => ({
-    team, site, bucket, buy, response, n, planted, turned_back, held, attackers_won,
+  return pooled.cells.map(([team, site, bucket, buy, response, n, planted, turned_back, held, attackers_won, wiped]) => ({
+    team, site, bucket, buy, response, n, planted, turned_back, held, attackers_won, wiped,
   }));
 }
 
-const zero = () => ({ n: 0, planted: 0, turned_back: 0, held: 0, attackers_won: 0 });
+const zero = () => ({ n: 0, planted: 0, turned_back: 0, held: 0, wiped: 0, attackers_won: 0 });
 const add = (a, c) => {
-  for (const k of ["n", "planted", "turned_back", "held", "attackers_won"]) a[k] += c[k];
+  for (const k of ["n", "planted", "turned_back", "held", "wiped", "attackers_won"]) a[k] += c[k];
   return a;
 };
 
@@ -49,3 +49,11 @@ export function clock(secondsIn) {
 }
 export const pushLabel = (p, step) =>
   `${p.site} site, ${clock(p.bucket)} to ${clock(p.bucket + step)}, ${p.buy === "full" ? "full buy" : "not a full buy"}`;
+
+// The time group a 10 second step falls in, from the build's own cut points.
+export function groupOf(bucket, groups) {
+  const g = groups.find(([, lo, hi]) => bucket >= lo && (hi === null || bucket < hi));
+  return g ? g[0] : null;
+}
+const signed = (x) => `${x > 0 ? "+" : ""}${x.toFixed(0)}`;
+export const gapText = (gap, range) => `${signed(gap)} (${signed(range[0])} to ${signed(range[1])})`;

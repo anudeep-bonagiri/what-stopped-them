@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MIN_ROUNDS, favouritePushes, pct, pushLabel, responsesFor, toCells } from "./stats.js";
+import { MIN_ROUNDS, favouritePushes, gapText, groupOf, pct, pushLabel, responsesFor, toCells } from "./stats.js";
 
-const COLOURS = { planted: "#3ddc97", turned_back: "#ff4655", held: "#f5b942" };
-const WORDS = { planted: "planted here", turned_back: "turned back", held: "stopped, no plant" };
+const COLOURS = { planted: "#3ddc97", wiped: "#8fd0ff", turned_back: "#ff4655", held: "#f5b942" };
+const WORDS = { planted: "planted here", wiped: "no plant, attackers won anyway", turned_back: "turned back", held: "defence held" };
 const MAX_PATHS = 40;
 
 function MapCanvas({ pooled, paths, push, response }) {
@@ -72,10 +72,57 @@ function MapCanvas({ pooled, paths, push, response }) {
 
 function Bar({ c }) {
   return (
-    <div className="bar" title={`${c.planted} planted, ${c.turned_back} turned back, ${c.held} stopped`}>
-      {["planted", "turned_back", "held"].map((k) => (
+    <div className="bar" title={`${c.planted} planted, ${c.wiped} no plant but attackers won, ${c.turned_back} turned back, ${c.held} defence held`}>
+      {["planted", "wiped", "turned_back", "held"].map((k) => (
         <i key={k} style={{ width: `${(100 * c[k]) / c.n}%`, background: COLOURS[k] }} />
       ))}
+    </div>
+  );
+}
+
+const VERDICT_WORDS = {
+  "held up": "Held up: attackers won the round less often",
+  "only cut plants": "Only cut plants: the round win did not clearly change",
+  "went worse": "Went worse for the defence",
+  "no clear effect": "No clear effect",
+};
+const GROUP_WORDS = { early: "early", mid: "middle", late: "late" };
+
+// The fair test for one push: site plus time group, every team, both teams on a full buy.
+function FairTable({ pooled, push }) {
+  if (!pooled.fair || !pooled.rules.groups) return null;
+  const group = groupOf(push.bucket, pooled.rules.groups);
+  const rows = pooled.fair
+    .filter((f) => f.site === push.site && f.group === group && f.verdict !== "too few rounds")
+    .sort((a, b) => a.win_gap - b.win_gap);
+  const near = pooled.rules.near_radius_cm / 100;
+  return (
+    <div className="fair">
+      <h2>4. Did it stop them? The fair test for {push.site} site, {GROUP_WORDS[group]} pushes</h2>
+      {push.buy !== "full" && <p className="small">This test only uses rounds where both teams had a full buy. The push you picked is not a full buy, so read it as a guide.</p>}
+      {rows.length === 0 && <p className="small">No response has {pooled.rules.min_rounds} comparable rounds on both sides here. Too few rounds to tell.</p>}
+      {rows.length > 0 && (
+        <table>
+          <thead><tr><th>Response</th><th>Rounds, with against without</th><th>Attacker round wins</th><th>Plants</th><th>Verdict</th></tr></thead>
+          <tbody>
+            {rows.map((f) => (
+              <tr key={f.response} className={f.verdict === "no clear effect" ? "noise" : ""}>
+                <td>{f.response}</td>
+                <td>{f.n_resp} against {f.n_none}</td>
+                <td>{gapText(f.win_gap, f.win_range)}</td>
+                <td>{gapText(f.plant_gap, f.plant_range)}</td>
+                <td>{VERDICT_WORDS[f.verdict]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="small">
+        Each response is compared with no response in rounds where both teams had a full buy, a living defender was
+        within {near} m of the site, and the same number of players were alive on each side. Gaps are in points, with
+        the range the true gap sits in 19 times out of 20. Below zero means the attackers did worse. With this many
+        comparisons, one or two can pass by luck.
+      </p>
     </div>
   );
 }
@@ -179,8 +226,9 @@ export default function App() {
                     : `${t.name} has ${line.team.n} such rounds, too few to compare.`}
                 </p>
               )}
+              <FairTable pooled={pooled} push={push} />
               <p className="small">
-                How to read this: a response is any defender ability cast within {pooled.rules.response_radius_cm / 100} m of the
+                How to read the first table: a response is any defender ability cast within {pooled.rules.response_radius_cm / 100} m of the
                 site centre. The data gives where the caster stood, not where the ability landed. A round with two abilities
                 counts under both. The numbers show what happened next, they do not prove the ability caused it. The number
                 in brackets is the gap to rounds with no response, in points.
