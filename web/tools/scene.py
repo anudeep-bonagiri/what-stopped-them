@@ -155,7 +155,8 @@ def main():
         if fair.is_fair(r):
             by_push[(r["site"], r["group"])].append((r, [pt for pt in p["path"] if onmap(pt)]))
 
-    scene = {"built": pooled["built"], "pushes": {}, "responses": {}}
+    days = [r["date"] for r in rounds]
+    scene = {"built": pooled["built"], "dates": [min(days), max(days)], "pushes": {}, "responses": {}}
     lanes = {}
     wrong = 0
     for (site, group), rs in sorted(by_push.items()):
