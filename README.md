@@ -9,7 +9,10 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official
 - `make spike` reads one real series and checks the data: positions, ability casts, round winners and the minimap transform. Each passing run is logged in [docs/PROOF.md](docs/PROOF.md).
 - `make build` finds pushes on Haven in every valid game and writes pooled counts to `web/public/pooled.json`. The last run read 396 games and 8,137 rounds and found a push in 6,788 of them (2026-12-25). It takes about 90 seconds.
 - The same command prints the fair test: each defender response against no response, with the gap in attacker round wins and in plants, a 95% range and a verdict. The last run used 3,243 fair rounds and gave 4 responses that held up, 13 that only cut plants, 1 that went worse and 14 with no clear effect. 379 more had too few rounds to tell.
-- `make test` runs 19 tests on the push rules and the fair test.
+- `make test` runs 26 tests on the push rules, the fair test, the facts script and the SQL recount.
+- `sh scripts/facts.sh` prints every number on this page from the build output and writes `docs/facts.json`. See "The numbers" below.
+- `sql/headline.sql` recounts the headline in SQL. Open it in DataGrip on a DuckDB data source.
+- `make pushcheck` draws 20 real rounds so a person can mark the push rule right or wrong by eye.
 - `.venv/bin/python checks/core.py` recounts every fair comparison with a second copy of the maths and replays three series from the data.
 - `cd web && npm install && npm run dev` opens the one screen. Choose a team, or press "Show me an example". Choose one of its most common pushes (a site plus a time group).
 - The map draws that team's rounds bright, over a faint sample of 60 rounds from all teams on the same push. This needs the match data on the same machine. Without it the page says the round paths are not connected.
@@ -30,13 +33,28 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official
 - A response is compared with no response only among rounds with the same number of living players on each side, for example 5 against 4. The layers are combined with Cochran-Mantel-Haenszel weights.
 - Gaps are in points, response minus no response, with a 95% range. Below zero means the attackers did worse.
 - Verdicts: held up (the whole round win range is below zero), only cut plants (fewer plants for sure, round win unclear), went worse, no clear effect, or too few rounds (under 20 matched rounds on either side).
-- The newest rounds (on or after 2026-03-27, 2,016 of them) are marked as held out. Nothing reads them apart yet. The numbers above use all rounds.
+- The newest rounds (on or after 2026-03-27, 2,016 of them) are held out. The table on the page uses all rounds. `sh scripts/facts.sh` picks on the older rounds and reads the newest ones once.
+
+## The numbers
+
+Run `sh scripts/facts.sh` after `make build`. Last run 2026-12-25, Haven only.
+
+- 396 games, 8,137 rounds, 6,788 with a push, 3,243 fair rounds.
+- Older rounds: 4,772 pushes, 2,233 of them fair. Held out, newest: 2,016 pushes, 1,010 of them fair.
+- The headline was picked on the older rounds only: the response with the largest drop in attacker round wins whose range stays below zero. That was Omen blind (Paranoia) on late C pushes: 23 points fewer attacker round wins (range 39 to 7 fewer), 31 rounds against 145.
+- Read once on the newest rounds, it did not hold up: 4 points fewer (range 18 fewer to 9 more), 15 rounds against 53. That is under the floor of 20 rounds, so the honest answer is "not confirmed", not "wrong".
+- The simple table (plant rate, same attacker buy, nothing else matched) calls 16 plant gaps real on the older rounds. 11 of those pass the fair test on the older rounds. 2 get the same verdict on the newest rounds.
+- So 14 of 16 simple calls are not supported. 5 fail the fair test on the older rounds, 8 have too few new rounds to tell, and 1 gets a different verdict on the new rounds.
+- The 2 that held both times are Omen smoke (Dark Cover) on late A pushes and on middle C pushes. Both are "only cut plants": fewer plants, no clear change in who won the round. No response is confirmed to cut attacker round wins on the newest rounds. Each call is listed under `calls` in `docs/facts.json`.
+- Push rule checked by eye: not done yet. `make pushcheck` draws the 20 rounds. Until a person marks them, no accuracy number is claimed.
+- The held-out test is small: one map, 1,010 fair rounds. Most calls that fail there fail for too few rounds.
+- `sql/headline.sql` picks the same headline and returns the same counts, 15 and 53, from a different engine (DuckDB). `checks/numbers.py` compares the two.
 
 ## What it does not do
 
 - It does not know where an ability landed. The data gives where the caster stood.
 - The counts show what happened next. They do not prove the ability caused it. The fair test removes the buy and the player count as reasons, not every reason.
-- The last run made 32 comparisons with enough rounds. At a 95% range, one or two can pass by luck, so the 4 that held up are not yet confirmed on the held-out rounds.
+- The last run made 32 comparisons with enough rounds. At a 95% range, one or two can pass by luck, and the held-out test below says the same: the strongest one did not hold up on the newest rounds.
 - A defender counts as near the site from the last position the data has for them, which can be a few seconds old.
 - Positions arrive only when something happens in the round, about every 2 seconds per player, so arrival times are grouped in 10 second steps.
 - Round paths draw only on a machine that holds the match data. The data is licensed and is not in this repo.
@@ -50,6 +68,6 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official
 Clone `cloud9esports/stl-hackathon-2026-grid-starter` next to this folder, or set `STL_DATA_DIR`. Read its licence first. Then:
 
 ```
-python3 -m venv .venv && .venv/bin/pip install zstandard pillow pytest
+python3 -m venv .venv && .venv/bin/pip install zstandard pillow pytest duckdb
 make spike && make build && make test
 ```
