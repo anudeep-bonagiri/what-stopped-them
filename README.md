@@ -7,21 +7,33 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official
 ## What runs today
 
 - `make spike` reads one real series and checks the data: positions, ability casts, round winners and the minimap transform. Each passing run is logged in [docs/PROOF.md](docs/PROOF.md).
-- `make build` finds pushes on Haven in every valid game and writes pooled counts to `web/public/pooled.json`. The last run read 396 games and 8,137 rounds and found a push in 6,788 of them (2026-12-23).
-- `make test` runs 10 tests on the push rules.
-- `cd web && npm install && npm run dev` opens the one screen: choose a team, choose one of its most common pushes, see each defender ability cast in the 10 seconds before, with plant rate and round win rate next to the same push with no response.
+- `make build` finds pushes on Haven in every valid game and writes pooled counts to `web/public/pooled.json`. The last run read 396 games and 8,137 rounds and found a push in 6,788 of them (2026-12-25). It takes about 90 seconds.
+- The same command prints the fair test: each defender response against no response, with the gap in attacker round wins and in plants, a 95% range and a verdict. The last run used 3,243 fair rounds and gave 4 responses that held up, 13 that only cut plants, 1 that went worse and 14 with no clear effect. 379 more had too few rounds to tell.
+- `make test` runs 19 tests on the push rules and the fair test.
+- `.venv/bin/python checks/core.py` recounts every fair comparison with a second copy of the maths and replays three series from the data.
+- `cd web && npm install && npm run dev` opens the one screen: choose a team, choose one of its most common pushes, see each defender ability cast in the 10 seconds before, and under it the fair test for that site and time group.
 
 ## The rules, in plain words
 
 - A push arrives when 3 living attackers stand within 22 m of a site centre. Site centres come from valorant-api.com.
 - A response is a defender ability cast within 40 m of that site in the 10 seconds before.
-- Outcomes: planted on that site, turned back (the group showed up at another site or planted there), or stopped with no plant.
-- Rounds are only compared within the same buy type: full buy or not.
+- Outcomes: planted on that site, turned back (the group showed up at another site or planted there), defence held (no plant and the defenders won the round), or wiped (no plant, but the attackers won the round anyway by killing the defence). Wiped is not a stop. In the last run 378 of 1,772 no-plant rounds were wiped.
+- A push is a site plus a time group: early (first 20 seconds), middle (20 to 40) or late (after 40).
+
+## The fair test
+
+- Only fair rounds count: both teams on a full buy (team loadout of 19,500 or more) and at least one living defender within 40 m of the site when the push arrives.
+- A response is compared with no response only among rounds with the same number of living players on each side, for example 5 against 4. The layers are combined with Cochran-Mantel-Haenszel weights.
+- Gaps are in points, response minus no response, with a 95% range. Below zero means the attackers did worse.
+- Verdicts: held up (the whole round win range is below zero), only cut plants (fewer plants for sure, round win unclear), went worse, no clear effect, or too few rounds (under 20 matched rounds on either side).
+- The newest rounds (on or after 2026-03-27, 2,016 of them) are marked as held out. Nothing reads them apart yet. The numbers above use all rounds.
 
 ## What it does not do
 
 - It does not know where an ability landed. The data gives where the caster stood.
-- The counts show what happened next. They do not prove the ability caused it.
+- The counts show what happened next. They do not prove the ability caused it. The fair test removes the buy and the player count as reasons, not every reason.
+- The last run made 32 comparisons with enough rounds. At a 95% range, one or two can pass by luck, so the 4 that held up are not yet confirmed on the held-out rounds.
+- A defender counts as near the site from the last position the data has for them, which can be a few seconds old.
 - Positions arrive only when something happens in the round, about every 2 seconds per player, so arrival times are grouped in 10 second steps.
 - Round paths draw only on a machine that holds the match data. The data is licensed and is not in this repo.
 - One map so far. No saved plan page yet. Not deployed yet.
