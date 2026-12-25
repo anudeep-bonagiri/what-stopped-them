@@ -7,53 +7,103 @@ export function toCells(pooled) {
   }));
 }
 
+const KEYS = ["n", "planted", "turned_back", "held", "wiped", "attackers_won"];
 const zero = () => ({ n: 0, planted: 0, turned_back: 0, held: 0, wiped: 0, attackers_won: 0 });
 const add = (a, c) => {
-  for (const k of ["n", "planted", "turned_back", "held", "wiped", "attackers_won"]) a[k] += c[k];
+  for (const k of KEYS) a[k] += c[k];
   return a;
 };
-
-// A team's pushes, most common first.
-export function favouritePushes(cells, team) {
-  const by = new Map();
-  for (const c of cells) {
-    if (c.team !== team || c.response !== "any") continue;
-    const key = `${c.site}|${c.bucket}|${c.buy}`;
-    by.set(key, add(by.get(key) || { ...zero(), site: c.site, bucket: c.bucket, buy: c.buy, key }, c));
-  }
-  return [...by.values()].sort((a, b) => b.n - a.n);
-}
-
-// For one push: counts per response, pooled over every team, and the same for one team.
-export function responsesFor(cells, push, team) {
-  const all = new Map();
-  const mine = new Map();
-  for (const c of cells) {
-    if (c.site !== push.site || c.bucket !== push.bucket || c.buy !== push.buy) continue;
-    all.set(c.response, add(all.get(c.response) || zero(), c));
-    if (c.team === team) mine.set(c.response, add(mine.get(c.response) || zero(), c));
-  }
-  const rows = [...all.entries()]
-    .filter(([r]) => r !== "any")
-    .map(([response, a]) => ({ response, all: a, team: mine.get(response) || zero() }))
-    .sort((a, b) => (a.response === "none" ? -1 : b.response === "none" ? 1 : b.all.n - a.all.n));
-  return { rows, any: { all: all.get("any") || zero(), team: mine.get("any") || zero() } };
-}
-
-export const pct = (a, n) => (n ? Math.round((100 * a) / n) : 0);
-
-// Round clock runs down from 1:40. A push that arrives 15 seconds in shows as 1:25.
-export function clock(secondsIn) {
-  const left = Math.max(0, 100 - secondsIn);
-  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-}
-export const pushLabel = (p, step) =>
-  `${p.site} site, ${clock(p.bucket)} to ${clock(p.bucket + step)}, ${p.buy === "full" ? "full buy" : "not a full buy"}`;
 
 // The time group a 10 second step falls in, from the build's own cut points.
 export function groupOf(bucket, groups) {
   const g = groups.find(([, lo, hi]) => bucket >= lo && (hi === null || bucket < hi));
   return g ? g[0] : null;
 }
-const signed = (x) => `${x > 0 ? "+" : ""}${x.toFixed(0)}`;
-export const gapText = (gap, range) => `${signed(gap)} (${signed(range[0])} to ${signed(range[1])})`;
+
+// 'mid' -> 'middle, 20 to 40 s in', from the build's own cut points.
+export function groupWords(group, groups) {
+  const g = groups.find(([name]) => name === group);
+  if (!g) return group;
+  const [, lo, hi] = g;
+  const name = { early: "early", mid: "middle", late: "late" }[group] || group;
+  return `${name}, ${lo === 0 ? `first ${hi} s` : hi === null ? `after ${lo} s` : `${lo} to ${hi} s in`}`;
+}
+
+// A team's pushes, most common first. A push is a site plus a time group. Counts every buy; `full` counts attacker full buys.
+export function teamPushes(cells, team, groups) {
+  const by = new Map();
+  for (const c of cells) {
+    if (c.team !== team || c.response !== "any") continue;
+    const group = groupOf(c.bucket, groups);
+    const key = `${c.site}|${group}`;
+    const p = by.get(key) || { ...zero(), site: c.site, group, key, full: 0 };
+    add(p, c);
+    if (c.buy === "full") p.full += c.n;
+    by.set(key, p);
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1));
+}
+
+export const pct = (a, n) => (n ? Math.round((100 * a) / n) : 0);
+
+// Gap between two shares in points, with the range the true gap sits in 99 times out of 100.
+// Wider than the usual 95% on purpose: the page makes this comparison for every team and push.
+function gap(a, an, b, bn) {
+  const p = a / an;
+  const q = b / bn;
+  const half = 2.576 * Math.sqrt((p * (1 - p)) / an + (q * (1 - q)) / bn);
+  return { gap: 100 * (p - q), lo: 100 * (p - q - half), hi: 100 * (p - q + half) };
+}
+
+// How one team differs from all other teams on a push, attacker full buys only.
+// Under MIN_ROUNDS team rounds on the push it widens to the whole site, and under MIN_ROUNDS there it says too few.
+export function teamLine(cells, team, push, groups) {
+  const sum = (mine, wholeSite) => {
+    const s = zero();
+    for (const c of cells) {
+      if (c.response !== "any" || c.buy !== "full" || c.site !== push.site) continue;
+      if ((c.team === team) !== mine) continue;
+      if (!wholeSite && groupOf(c.bucket, groups) !== push.group) continue;
+      add(s, c);
+    }
+    return s;
+  };
+  let scope = "push";
+  let t = sum(true, false);
+  if (t.n < MIN_ROUNDS) {
+    const wide = sum(true, true);
+    if (wide.n < MIN_ROUNDS) return { n: t.n, siteN: wide.n, few: true };
+    t = wide;
+    scope = "site";
+  }
+  const o = sum(false, scope === "site");
+  if (o.n < MIN_ROUNDS) return { n: t.n, siteN: t.n, few: true };
+  return {
+    n: t.n, few: false, scope, team: t, others: o,
+    plant: gap(t.planted, t.n, o.planted, o.n),
+    win: gap(t.attackers_won, t.n, o.attackers_won, o.n),
+  };
+}
+
+// Whole points, the same rounding the check uses. A plain hyphen so the numbers copy cleanly.
+export const signed = (x) => {
+  const r = Math.round(x) || 0;
+  return `${r > 0 ? "+" : ""}${r}`;
+};
+export const gapText = (g, range) => `${signed(g)} (${signed(range[0])} to ${signed(range[1])})`;
+
+const ORDER = ["held up", "only cut plants", "went worse", "no clear effect", "too few rounds"];
+// Fair test rows for one push, strongest verdict first.
+export function fairRows(fair, site, group) {
+  return fair
+    .filter((f) => f.site === site && f.group === group)
+    .sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || a.win_gap - b.win_gap);
+}
+
+// Pick at most `max` items spread evenly through the list, the same ones every time.
+export function evenSample(list, max) {
+  if (list.length <= max) return list;
+  const out = [];
+  for (let i = 0; i < max; i++) out.push(list[Math.floor((i * list.length) / max)]);
+  return out;
+}
