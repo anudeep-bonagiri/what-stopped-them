@@ -1,0 +1,4 @@
+zstandard
+pillow
+pytest
+duckdb

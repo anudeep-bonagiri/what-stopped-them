@@ -4,6 +4,24 @@ For VALORANT and Game Changers coaches: pick the opponent's favourite push and s
 
 Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official GRID match data.
 
+Licence: MIT, see [LICENSE](LICENSE). The licence covers the code. The GRID match data has its own terms and is not in this repo.
+
+## Try it without the match data
+
+You need Python 3.10 or newer, Node 18 or newer, and make. This block sets up, runs the tests and builds the page:
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -q -r requirements.txt
+make test
+npm --prefix web ci
+npm --prefix web run build
+```
+
+The built page is in `web/dist`. Run `npm --prefix web run preview` to open it. It shows the pooled counts from the last build, which are in the repo as `web/public/pooled.json`. Round paths are not connected without the data, and the page says so.
+
+`make build`, `make spike`, `make pushcheck` and `sh scripts/facts.sh` need the match data. Without it `make build` stops with one line that says the data is missing. See "With the match data" at the end.
+
 ## What runs today
 
 - `make spike` reads one real series and checks the data: positions, ability casts, round winners and the minimap transform. Each passing run is logged in [docs/PROOF.md](docs/PROOF.md).
@@ -63,11 +81,10 @@ Run `sh scripts/facts.sh` after `make build`. Last run 2026-12-25, Haven only.
 - 172 path points in the data sit outside the map image (136 rounds). The page leaves those points out and says how many. The cause in the position data is not found yet.
 - One map so far. The plan is printed, not saved. Not deployed yet.
 
-## Data
+## With the match data
 
-Clone `cloud9esports/stl-hackathon-2026-grid-starter` next to this folder, or set `STL_DATA_DIR`. Read its licence first. Then:
+Do the steps in "Try it without the match data" first. Then clone `cloud9esports/stl-hackathon-2026-grid-starter` next to this folder, or set `STL_DATA_DIR` to where it is. Read its licence first. Then:
 
 ```
-python3 -m venv .venv && .venv/bin/pip install zstandard pillow pytest duckdb
-make spike && make build && make test
+make spike && make build
 ```
