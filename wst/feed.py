@@ -8,6 +8,7 @@ import csv
 import json
 import os
 import pathlib
+import sys
 from datetime import datetime
 
 import zstandard
@@ -30,7 +31,11 @@ def read_jsonl_zst(path):
 def valid_games(map_name=None):
     """Finished VALORANT games from meta/games.csv whose feed session GRID marks valid."""
     out = []
-    with open(DATA_DIR / "meta" / "games.csv", newline="", encoding="utf-8") as f:
+    games_csv = DATA_DIR / "meta" / "games.csv"
+    if not games_csv.exists():
+        sys.exit(f"The match data is missing: no {games_csv}. Clone cloud9esports/stl-hackathon-2026-grid-starter "
+                 "next to this folder or set STL_DATA_DIR. The tests and the page build work without it.")
+    with open(games_csv, newline="", encoding="utf-8") as f:
         for g in csv.DictReader(f):
             if g["title"] != "val" or g["finished"] != "True" or g["session_valid"] != "True":
                 continue

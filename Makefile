@@ -8,7 +8,7 @@ spike:
 
 # Find pushes and responses on one map and write pooled counts
 build:
-	$(PY) -m wst.build haven
+	@$(PY) -m wst.build haven
 
 test:
 	$(PY) -m pytest -q tests
