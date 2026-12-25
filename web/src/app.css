@@ -24,4 +24,22 @@ td em { color: #9aa7b4; font-style: normal; }
 button { min-height: 44px; }
 .fair { margin-top: 18px; }
 .fair tbody tr { cursor: default; }
-tr.noise { color: #7d8894; }
+tr.noise { opacity: 0.5; }
+tr.few { color: #7d8894; }
+button.main { justify-content: center; background: #ff4655; border-color: #ff4655; color: #fff; font-weight: 600; margin-top: 10px; }
+label.small { display: block; margin: 8px 0; }
+.legend b { color: #e8eaed; }
+.plan { background: #fff; color: #111; border-radius: 8px; padding: 24px 28px; margin: 18px auto; max-width: 760px; font-size: 14px; }
+.plan h2 { color: #111; font-size: 20px; margin: 0 0 8px; }
+.plan h3 { font-size: 15px; margin: 14px 0 4px; }
+.plan p, .plan ul { margin: 0 0 8px; }
+.plan ul { padding-left: 20px; }
+.plan li { margin-bottom: 4px; }
+.plan .print { width: auto; background: #111; color: #fff; border-color: #111; }
+@media print {
+  body { background: #fff; }
+  main { padding: 0; }
+  main.has-plan > *:not([data-plan]) { display: none; }
+  .plan { margin: 0; padding: 12px 24px; max-width: none; font-size: 12.5px; }
+  .plan .print { display: none; }
+}
