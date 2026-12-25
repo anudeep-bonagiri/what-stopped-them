@@ -11,7 +11,11 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official
 - The same command prints the fair test: each defender response against no response, with the gap in attacker round wins and in plants, a 95% range and a verdict. The last run used 3,243 fair rounds and gave 4 responses that held up, 13 that only cut plants, 1 that went worse and 14 with no clear effect. 379 more had too few rounds to tell.
 - `make test` runs 19 tests on the push rules and the fair test.
 - `.venv/bin/python checks/core.py` recounts every fair comparison with a second copy of the maths and replays three series from the data.
-- `cd web && npm install && npm run dev` opens the one screen: choose a team, choose one of its most common pushes, see each defender ability cast in the 10 seconds before, and under it the fair test for that site and time group.
+- `cd web && npm install && npm run dev` opens the one screen. Choose a team, or press "Show me an example". Choose one of its most common pushes (a site plus a time group).
+- The map draws that team's rounds bright, over a faint sample of 60 rounds from all teams on the same push. This needs the match data on the same machine. Without it the page says the round paths are not connected.
+- The table names each response in full, for example "Omen smoke (Dark Cover)", with the fair test gaps, the range and a verdict. Rows with no clear effect are greyed out. Responses with too few rounds are behind a tick box.
+- One line says how the team differs from other teams in plants and round wins, on attacker full buys. Under 20 team rounds on the push it widens to the whole site, and under 20 there it says too few rounds to tell. On 2026-12-25, 866 of 1,082 team and push views said too few, and 17 of the other 216 showed a clear gap.
+- "Open the one-page plan" shows the calls for that push with the round counts behind each, the other time groups on the same site, and the limits. It prints on one A4 page.
 
 ## The rules, in plain words
 
@@ -36,7 +40,10 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official
 - A defender counts as near the site from the last position the data has for them, which can be a few seconds old.
 - Positions arrive only when something happens in the round, about every 2 seconds per player, so arrival times are grouped in 10 second steps.
 - Round paths draw only on a machine that holds the match data. The data is licensed and is not in this repo.
-- One map so far. No saved plan page yet. Not deployed yet.
+- The team line uses a 99% range because it is made for every team and push. It is not matched for player counts. With 216 comparisons, about 4 can still pass by luck.
+- The calls in the plan come from every team's rounds, not only the opponent's. No team has enough rounds on one push and one response to judge alone.
+- 172 path points in the data sit outside the map image (136 rounds). The page leaves those points out and says how many. The cause in the position data is not found yet.
+- One map so far. The plan is printed, not saved. Not deployed yet.
 
 ## Data
 
