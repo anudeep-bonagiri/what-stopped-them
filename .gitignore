@@ -40,3 +40,5 @@ stl-hackathon-2026-grid-starter/
 web/public/local/
 spike/out/
 dist/
+# marks on single rounds carry match ids, so they stay on this machine until the owner decides
+docs/pushcheck.json
