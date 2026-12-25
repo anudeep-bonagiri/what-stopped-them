@@ -1,12 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { abilityName } from "./abilities.js";
-import { MIN_ROUNDS, evenSample, fairRows, gapText, groupOf, groupWords, pct, signed, teamLine, teamPushes, toCells } from "./stats.js";
+import haven from "./haven.json";
+import { BINS, createScene, makeRound } from "./scene.js";
+import { click, puff, wake } from "./sound.js";
+import { MIN_ROUNDS, fairRows, gapText, groupOf, groupWords, pct, signed, teamLine, teamPushes, toCells } from "./stats.js";
 
-const COLOURS = { planted: "#3ddc97", wiped: "#8fd0ff", turned_back: "#ff4655", held: "#f5b942" };
-const WORDS = { planted: "planted here", wiped: "no plant, attackers won anyway", turned_back: "turned back", held: "defence held" };
-const MAX_SAMPLE = 60;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const onImage = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
+const NUMBER = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+const BIN_WORDS = { planted: ["", "planted"], held: ["defence ", "held"], wiped: ["defence ", "wiped"], turned_back: ["", "turned", " back"] };
+const PASSED = ["held up", "only cut plants"];
 
 const VERDICT_WORDS = {
   "held up": ["Held up", "attackers won the round less often"],
@@ -16,91 +19,26 @@ const VERDICT_WORDS = {
   "too few rounds": ["Too few rounds", `under ${MIN_ROUNDS} matched rounds on one side`],
 };
 
-// The team's own rounds on this push, bright, over a faint sample of every other team's rounds on the same push.
-function MapCanvas({ pooled, paths, push, team, teamName, response }) {
-  const ref = useRef(null);
-  const [img, setImg] = useState(null);
-  useEffect(() => {
-    const i = new Image();
-    i.onload = () => setImg(i);
-    i.src = pooled.minimap;
-  }, [pooled.minimap]);
-
-  const drawn = useMemo(() => {
-    if (!paths || !push) return null;
-    const here = paths.filter(
-      (p) => p.site === push.site && groupOf(p.bucket, pooled.rules.groups) === push.group && (!response || p.responses.includes(response))
-    );
-    const mine = here.filter((p) => p.team === team);
-    const rest = here; // every team, this one included, so the label 'all teams' is true
-    // A few position samples in the data sit far outside the map. They are left out of the line, and counted.
-    let skipped = 0;
-    const clean = (p) => {
-      const path = p.path.filter(onImage);
-      skipped += p.path.length - path.length;
-      return { ...p, path };
-    };
-    const bright = mine.map(clean);
-    const faint = evenSample(rest, MAX_SAMPLE).map(clean);
-    const offmap = [...bright, ...faint].reduce((n, p) => n + p.path.filter((pt) => !onImage(pt)).length, 0);
-    return { bright, faint, restTotal: rest.length, skipped, offmap };
-  }, [paths, push, team, response, pooled.rules.groups]);
-
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const g = c.getContext("2d");
-    const s = c.width;
-    g.clearRect(0, 0, s, s);
-    if (img) g.drawImage(img, 0, 0, s, s);
-    const line = (p) => {
-      g.beginPath();
-      p.path.forEach(([u, v], i) => (i ? g.lineTo(u * s, v * s) : g.moveTo(u * s, v * s)));
-      g.stroke();
-    };
-    if (drawn) {
-      g.lineWidth = 1.5;
-      g.strokeStyle = "rgba(255,255,255,0.16)";
-      drawn.faint.forEach(line);
-      g.lineWidth = 3;
-      for (const p of drawn.bright) {
-        if (!p.path.length) continue;
-        g.strokeStyle = g.fillStyle = COLOURS[p.outcome];
-        line(p);
-        const [u, v] = p.path[p.path.length - 1];
-        g.beginPath();
-        g.arc(u * s, v * s, 5, 0, 7);
-        g.fill();
-      }
-    }
-    g.font = "bold 22px system-ui";
-    g.fillStyle = "#fff";
-    for (const [name, [u, v]] of Object.entries(pooled.sites)) g.fillText(name, u * s - 7, v * s + 8);
-  }, [img, drawn, pooled.sites]);
-
-  const hooks = drawn ? { "data-team-rounds": drawn.bright.length, "data-offmap": drawn.offmap } : {};
-  return (
-    <div className="map">
-      <canvas ref={ref} width={720} height={720} {...hooks} />
-      {paths === null && (
-        <p className="notice">
-          Round paths are not connected on this link. The match data is licensed, so single rounds only draw on the
-          machine that holds it. The counts are real.
-        </p>
-      )}
-      {drawn && (
-        <p className="legend">
-          <b>Bright: {drawn.bright.length} {teamName} rounds</b> on this push{response ? ` with ${abilityName(response)} cast` : ""}, coloured by how they ended:
-          {Object.keys(COLOURS).map((k) => (
-            <span key={k} style={{ color: COLOURS[k] }}> ■ {WORDS[k]}</span>
-          ))}
-          . <b>Faint: a sample of {drawn.faint.length} of {drawn.restTotal} rounds from all teams</b> on the same push. Each line
-          is the centre of the living attackers, one point per 5 seconds, until 30 seconds after they reach the site.
-          {drawn.skipped > 0 && ` ${drawn.skipped} points in the data sat outside the map image and are left out.`}
-        </p>
-      )}
-    </div>
-  );
+// Without the match data on this machine there are no single rounds to draw. The same number of lines is then
+// drawn along the push's mean centre line, one per counted round, and the screen says "drawn from counts".
+function fromCounts(c, line, lo) {
+  let seed = 20261225;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const list = BINS.flatMap((o) => Array.from({ length: c[o] }, () => o));
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list.map((o, i) => {
+    const a = (rnd() - 0.5) * 0.12, b = rnd() * 6, k = 0.5 + rnd();
+    const path = line.map(([u, v], n) => {
+      const [pu, pv] = line[Math.max(0, n - 1)], [qu, qv] = line[Math.min(line.length - 1, n + 1)];
+      const len = Math.hypot(qu - pu, qv - pv) || 1;
+      const off = a * (0.6 + 0.4 * Math.sin(b + n * k));
+      return [u - ((qv - pv) / len) * off, v + ((qu - pu) / len) * off];
+    });
+    return makeRound({ o, w: i < c.attackers_won, t: lo + (50 * i) / list.length, path });
+  });
 }
 
 function lineText(l, name, site) {
@@ -128,17 +66,19 @@ function Plan({ pooled, t, push, rows, line }) {
   const tested = pooled.fair.filter((f) => f.verdict !== "too few rounds").length;
   return (
     <section className="plan" data-plan>
-      <h2>Plan against {t.name}: {push.site} site, {groupWords(push.group, groups)}</h2>
+      <h2>Plan {t ? `against ${t.name}` : "for any opponent"}: {push.site} site, {groupWords(push.group, groups)}</h2>
       <p>
-        Map: {cap(pooled.map)}. Counts built {pooled.built}. Newest {t.name} round: {t.newest}. {t.name} made this push in{" "}
-        {push.n} rounds ({push.full} on a full buy), planted in {push.planted} and won {push.attackers_won}.
+        Map: {cap(pooled.map)}. Counts built {pooled.built}.{" "}
+        {t && push.n != null
+          ? `Newest ${t.name} round: ${t.newest}. ${t.name} made this push in ${push.n} rounds (${push.full} on a full buy), planted in ${push.planted} and won ${push.attackers_won}.`
+          : "No opponent picked, so this page has the calls from every team's rounds only."}
       </p>
-      <p><b>How they differ.</b> {line}</p>
+      {t && <p><b>How they differ.</b> {line}</p>}
       <h3>What to cast in the {pooled.rules.response_window_s} seconds before they arrive</h3>
       {calls.length === 0 && <p>No response passed the fair test on this push. Nothing here is a call.</p>}
       <ul>
         {calls.map((f) => (
-          <li key={f.response}>
+          <li key={f.response} className={f.verdict === "held up" ? "stop" : ""}>
             <b>{call[f.verdict]}: {abilityName(f.response)}.</b> {VERDICT_WORDS[f.verdict][0]}. Attacker round wins {gapText(f.win_gap, f.win_range)} points,
             plants {gapText(f.plant_gap, f.plant_range)} points. From {f.n_resp} rounds with it against {f.n_none} rounds without.
           </li>
@@ -164,156 +104,460 @@ function Plan({ pooled, t, push, rows, line }) {
       </ul>
       <h3>Limits</h3>
       <p>
-        The calls come from every team's rounds, not only {t.name}'s. The data gives where the caster stood, so this plan
+        The calls come from every team's rounds{t ? `, not only ${t.name}'s` : ""}. The data gives where the caster stood, so this plan
         does not know where an ability landed. It cannot prove the ability caused the result. It compares only rounds
         where both teams had a full buy, a living defender was within {pooled.rules.near_radius_cm / 100} m, and the same
         number of players were alive on each side. Gaps are in points with the range the true gap sits in 19 times out of
-        20. Across the map {tested} responses had enough rounds, so one or two can pass by luck.
+        20. Across the map {tested} responses had enough rounds, so one or two can pass by luck. No call is confirmed on
+        the newest rounds alone (from {pooled.rules.holdout_from}).
       </p>
       <button className="print" onClick={() => window.print()}>Print this page</button>
     </section>
   );
 }
 
+function useJson(url, lazy = true) {
+  const [state, setState] = useState(undefined); // undefined loading, null not there
+  useEffect(() => {
+    if (!lazy) return;
+    let live = true;
+    fetch(url)
+      .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
+      .then((d) => live && setState(d))
+      .catch(() => live && setState(null));
+    return () => { live = false; };
+  }, [url, lazy]);
+  return state;
+}
+
 export default function App() {
   const [pooled, setPooled] = useState(null);
-  const [error, setError] = useState(null);
-  const [paths, setPaths] = useState(undefined); // undefined loading, null not connected
+  const [error, setError] = useState(false);
+  const [tries, setTries] = useState(0);
   // ?team=ID&push=C|late&response=dark-cover opens the screen on one view, so a link can be shared
-  const q = new URLSearchParams(window.location.search);
+  const q = useMemo(() => new URLSearchParams(window.location.search), []);
   const [team, setTeam] = useState(q.get("team") || "");
   const [pushKey, setPushKey] = useState(q.get("push") || "");
   const [response, setResponse] = useState(q.get("response") || "");
+  const [held, setHeld] = useState(false); // a finger or a key is down
+  const [latched, setLatched] = useState(false); // tapped on, for people who cannot hold
+  const [touched, setTouched] = useState(q.has("team") || q.has("push"));
+  const [paid, setPaid] = useState(false);
+  const [sound, setSound] = useState(false);
   const [showFew, setShowFew] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
+  const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
   useEffect(() => {
+    setError(false);
     fetch("/pooled.json")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no pooled.json"))))
       .then(setPooled)
-      .catch(() => setError("No counts found. Run `make build` first."));
-    fetch("/local/paths.json")
-      .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
-      .then(setPaths)
-      .catch(() => setPaths(null));
-  }, []);
+      .catch(() => setError(true));
+  }, [tries]);
+  const counts = useJson("/scene.json");
+  const lanes = useJson("/local/lanes.json");
+  const paths = useJson("/local/paths.json", !!team && !!lanes); // heavy, so only once a team is picked
 
   const cells = useMemo(() => (pooled ? toCells(pooled) : []), [pooled]);
   const teams = useMemo(
     () => (pooled ? Object.entries(pooled.teams).map(([id, t]) => ({ id, ...t })).sort((a, b) => b.pushes - a.pushes) : []),
     [pooled]
   );
-  const pushes = useMemo(() => (pooled && team ? teamPushes(cells, team, pooled.rules.groups) : []), [cells, team, pooled]);
-  const push = pushes.find((p) => p.key === pushKey);
-  const rows = useMemo(() => (pooled && push ? fairRows(pooled.fair, push.site, push.group) : []), [pooled, push]);
-  const line = useMemo(() => (pooled && push ? teamLine(cells, team, push, pooled.rules.groups) : null), [cells, team, push, pooled]);
+  const groups = pooled?.rules.groups;
+  const judgedAll = useMemo(() => (pooled ? pooled.fair.filter((f) => f.verdict !== "too few rounds") : []), [pooled]);
+  // The scene opens on the held-up response with the most rounds behind it.
+  const hero = useMemo(() => {
+    const best = (list) => [...list].sort((a, b) => b.n_resp - a.n_resp)[0];
+    return best(judgedAll.filter((f) => f.verdict === "held up")) || best(judgedAll) || null;
+  }, [judgedAll]);
 
-  if (error) return <main><h1>What Stopped Them</h1><p className="notice">{error}</p></main>;
-  if (!pooled) return <main><h1>What Stopped Them</h1><p>Loading counts.</p></main>;
-
-  const groups = pooled.rules.groups;
-  const mapName = cap(pooled.map);
   const t = teams.find((x) => x.id === team);
-  const pick = (id, key) => { setTeam(id); setPushKey(key); setResponse(""); setPlanOpen(false); };
-  const example = () => {
-    const first = teams[0];
-    pick(first.id, teamPushes(cells, first.id, groups)[0].key);
-  };
+  const teamList = useMemo(() => (pooled && t ? teamPushes(cells, team, groups) : []), [cells, team, t, pooled, groups]);
+  const allPushes = useMemo(() => {
+    if (!pooled) return [];
+    const by = new Map();
+    for (const f of pooled.fair) {
+      const key = `${f.site}|${f.group}`;
+      const p = by.get(key) || { key, site: f.site, group: f.group, judged: 0 };
+      if (f.verdict !== "too few rounds") p.judged++;
+      by.set(key, p);
+    }
+    return [...by.values()].sort((a, b) => b.judged - a.judged || (a.key < b.key ? -1 : 1));
+  }, [pooled]);
+  const known = allPushes.find((p) => p.key === pushKey);
+  const key = known ? pushKey : hero ? `${hero.site}|${hero.group}` : "";
+  const [site, group] = key.split("|");
+  const push = teamList.find((p) => p.key === key) || (key ? { key, site, group } : null);
+  const rows = useMemo(() => (pooled && key ? fairRows(pooled.fair, site, group) : []), [pooled, key, site, group]);
   const judged = rows.filter((f) => f.verdict !== "too few rounds");
+  const keys = useMemo(() => {
+    const first = hero && key === `${hero.site}|${hero.group}` ? hero.response : null;
+    return [...judged].sort((a, b) => (b.response === first) - (a.response === first));
+  }, [judged, hero, key]);
+  const active = keys.find((f) => f.response === response) || keys[0] || null;
+  const line = useMemo(() => (pooled && t && push?.n ? teamLine(cells, team, push, groups) : null), [cells, team, t, push, pooled, groups]);
+  const wrongLink = pooled && ((q.get("team") && team === q.get("team") && !t) || (q.get("push") && pushKey === q.get("push") && !known));
+
+  const down = (held || latched) && !!active;
+  const sceneKey = active ? `${key}|${active.response}` : "";
+  const c = counts?.responses?.[sceneKey];
+  const real = !!lanes?.[sceneKey];
+
+  // ---- the scene ----
+  const sceneEl = useRef(null), canvasEl = useRef(null), binsEl = useRef(null), spikeEl = useRef(null), lowEl = useRef(null);
+  const clockEl = useRef(null), pctEl = useRef(null), countEls = useRef({});
+  const engine = useRef(null);
+  const soundOn = useRef(false);
+  soundOn.current = sound;
+  const [box, setBox] = useState(null);
+
+  const ready = !!pooled;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const e = createScene(canvasEl.current, {
+      floor: haven.floor,
+      callouts: haven.callouts,
+      reduced,
+      els: { clock: clockEl.current, pct: pctEl.current, counts: countEls.current },
+      onPoured: (which) => which === "with" && setPaid(true),
+      onLand: () => soundOn.current && click(),
+    });
+    engine.current = e;
+    document.fonts?.ready.then(() => setBox((b) => (b ? { ...b } : b)));
+    return () => e.destroy();
+  }, [ready, reduced]);
+
+  const sets = useMemo(() => {
+    if (!active || !pooled) return null;
+    const laneLine = counts?.pushes?.[key]?.line;
+    const lo = groups.find(([g]) => g === group)?.[1] ?? 0;
+    if (real) return { without: lanes[sceneKey].without.map(makeRound), with: lanes[sceneKey].with.map(makeRound) };
+    if (c && laneLine?.length) return { without: fromCounts(c.without, laneLine, lo), with: fromCounts(c.with, laneLine, lo) };
+    return { without: [], with: [] };
+  }, [active, pooled, counts, lanes, key, sceneKey, real, c, group, groups]);
+
+  useEffect(() => {
+    if (!engine.current || !sets) return;
+    const ghosts = Object.entries(counts?.pushes || {})
+      .filter(([k]) => k !== key && allPushes.find((p) => p.site === k[0])?.key === k && k[0] !== site)
+      .map(([, v]) => v);
+    engine.current.setData(sets, {
+      glow: PASSED.includes(active.verdict),
+      worse: active.verdict === "went worse",
+      ghosts,
+      liveNames: haven.callouts.filter((x) => x.name.startsWith(`${site} `)).map((x) => x.name),
+    });
+  }, [sets, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { engine.current?.setMode(down ? "with" : "without"); }, [down, sets]);
+
+  const teamRounds = useMemo(() => {
+    if (!paths || !t || !key) return null;
+    return paths
+      .filter((p) => p.team === team && p.site === site && groupOf(p.bucket, groups) === group && (!down || p.responses.includes(active.response)))
+      .map((p) => makeRound({ o: p.outcome, w: p.attackers_won, path: p.path.filter(onImage) }))
+      .filter((r) => r.p.length > 1);
+  }, [paths, t, team, key, site, group, groups, down, active]);
+  useEffect(() => { engine.current?.setTeam(teamRounds); }, [teamRounds, ready]);
+
+  // Fit the map: a phone zooms to the live lane above the lettering, a laptop shows all of Haven.
+  const measure = useCallback(() => {
+    const el = sceneEl.current;
+    if (!el || !engine.current) return;
+    const r = el.getBoundingClientRect();
+    const rel = (x) => { const b = x.getBoundingClientRect(); return { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height }; };
+    const wide = r.width >= 900;
+    let area, bounds, cut = null;
+    if (wide) {
+      area = { x: r.width * 0.34, y: 60, w: r.width * 0.66 - 24, h: r.height - 60 - 150 };
+      bounds = [0.03, 0.075, 0.975, 0.935];
+    } else {
+      cut = lowEl.current.getBoundingClientRect().top - r.top;
+      area = { x: 0, y: 48, w: r.width, h: cut - 48 };
+      const pts = [...(counts?.pushes?.[key]?.line || []), pooled.sites[site] || [0.5, 0.5]];
+      const us = pts.map((p) => p[0]), vs = pts.map((p) => p[1]);
+      bounds = [Math.min(...us) - 0.13, Math.min(...vs) - 0.1, Math.max(...us) + 0.1, Math.max(...vs) + 0.115];
+    }
+    const s = Math.min(area.w / (bounds[2] - bounds[0]), area.h / (bounds[3] - bounds[1]));
+    const ox = area.x + (area.w - s * (bounds[2] - bounds[0])) / 2 - bounds[0] * s;
+    const oy = wide ? area.y + (area.h - s * (bounds[3] - bounds[1])) / 2 - bounds[1] * s : cut - bounds[3] * s;
+    engine.current.resize(r.width, r.height, { s, ox, oy, cut, wide }, { bins: rel(binsEl.current), spike: rel(spikeEl.current) });
+    setBox((b) => (b && b.s === s && b.ox === ox && b.oy === oy ? b : { s, ox, oy, wide }));
+  }, [counts, key, site, pooled]);
+  useLayoutEffect(() => {
+    if (!ready) return;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(sceneEl.current);
+    ro.observe(lowEl.current);
+    return () => ro.disconnect();
+  }, [ready, measure, paid, touched, keys.length, box && 1]);
+
+  // ---- the hold ----
+  const downAt = useRef(0);
+  const press = (f) => {
+    if (sound) { wake(); puff(); }
+    downAt.current = performance.now();
+    setResponse(f.response);
+    setTouched(true);
+    setLatched(false);
+    setHeld(true);
+  };
+  const release = (f, wasLatched) => {
+    if (!downAt.current) return;
+    const quick = performance.now() - downAt.current < 260;
+    downAt.current = 0;
+    setHeld(false);
+    if (quick) setLatched(!(wasLatched && active?.response === f.response)); // a tap toggles
+  };
+  const latchedRef = useRef(false);
+  useEffect(() => {
+    const letter = (e) => (e.key || "").toUpperCase();
+    const pick = (e) => keys.slice(0, paid ? keys.length : 1).find((f) => haven.keys[f.response] === letter(e));
+    const kd = (e) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      const f = pick(e);
+      if (f) { latchedRef.current = latched; press(f); }
+    };
+    const ku = (e) => { const f = pick(e); if (f) release(f, latchedRef.current); };
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
+  });
+
+  if (error)
+    return (
+      <main className="wait">
+        <h1>What Stopped Them</h1>
+        <p role="alert">The round counts could not be loaded. Check the connection.</p>
+        <button className="plain" onClick={() => setTries(tries + 1)}>Try again</button>
+      </main>
+    );
+  if (!pooled) return <main className="wait"><h1>What Stopped Them</h1><p>Loading the round counts.</p></main>;
+
+  const mapName = cap(pooled.map);
+  const pick = (id, k) => { setTeam(id); if (k) setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setTouched(true); };
+  const goPush = (k) => { setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setPaid(false); setTouched(true); };
+  const count = (v) => judgedAll.filter((f) => f.verdict === v).length;
+  const heldUp = count("held up");
   const few = rows.length - judged.length;
   const shown = showFew ? rows : judged;
-  const all = pooled.fair.filter((f) => f.verdict !== "too few rounds");
-  const count = (v) => all.filter((f) => f.verdict === v).length;
-  const lineWords = line && t ? lineText(line, t.name, push.site) : "";
+  const lineWords = line && t ? lineText(line, t.name, site) : "";
+  const side = down ? "with" : "without";
+  const sideCounts = c?.[side];
+  const name = active ? abilityName(active.response) : "";
+  const shownKeys = paid || touched && keys.length === 1 ? keys : keys.slice(0, 1);
+  const hooks = teamRounds ? { "data-team-rounds": teamRounds.length, "data-offmap": 0 } : {};
+  const openPlan = () => {
+    setPlanOpen(true);
+    setTouched(true);
+    setTimeout(() => document.querySelector("[data-plan]")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }), 60);
+  };
+  const otherSites = box?.wide ? Object.keys(pooled.sites) : [];
 
   return (
     <main className={planOpen ? "has-plan" : ""}>
-      <header>
-        <h1>What Stopped Them</h1>
-        <p>Pick an opponent and their favourite push. See which defender abilities really changed the round.</p>
-      </header>
-      <section className="grid">
-        <div className="pick">
-          <h2>1. Opponent</h2>
-          <select value={team} onChange={(e) => pick(e.target.value, "")}>
-            <option value="">Choose a team</option>
-            {teams.map((x) => (
-              <option key={x.id} value={x.id}>{x.name} ({x.pushes} pushes)</option>
-            ))}
-          </select>
-          {!team && <button className="main" data-main onClick={example}>Show me an example</button>}
-          {!team && (
-            <p className="small">
-              Map: {mapName}. {pooled.rounds.toLocaleString()} real rounds from {pooled.games} games. Built {pooled.built}.
-            </p>
-          )}
-          {t && <p className="small">Newest round on this map: {t.newest}</p>}
-          {t && <h2>2. Their most common pushes</h2>}
-          {pushes.map((p) => (
-            <button key={p.key} data-push={p.key} className={p.key === pushKey ? "on" : ""} onClick={() => pick(team, p.key)}>
-              {p.site} site, {groupWords(p.group, groups)}<b>{p.n} rounds</b>
-            </button>
-          ))}
-          {t && <p className="small">A push is 3 living attackers reaching a site. The time is counted from the start of the round.</p>}
+      <section className={`scene ${down ? "is-down" : ""} ${paid ? "is-paid" : ""} ${touched ? "is-touched" : ""}`} ref={sceneEl}>
+        <canvas ref={canvasEl} {...hooks} aria-label={`Minimap of ${mapName} with attacker runs on ${site} site`} role="img" />
+        <div className="top">
+          <span className="name">What Stopped Them</span>
+          <span className="clock" ref={clockEl} aria-label="Round clock">1:40</span>
+          <button className="sound" aria-pressed={sound} onClick={() => { if (!sound) wake(); setSound(!sound); }}>
+            Sound {sound ? "on" : "off"}
+          </button>
         </div>
 
-        <MapCanvas pooled={pooled} paths={paths} push={push} team={team} teamName={t ? t.name : ""} response={response} />
+        {otherSites.map((s) => {
+          const top = allPushes.find((p) => p.site === s);
+          if (s === site) return <span key={s} className="site here" style={{ left: box.ox + pooled.sites[s][0] * box.s, top: box.oy + pooled.sites[s][1] * box.s }}>{s}</span>;
+          return top && box ? (
+            <button key={s} className="site" style={{ left: box.ox + pooled.sites[s][0] * box.s, top: box.oy + pooled.sites[s][1] * box.s }} onClick={() => goPush(top.key)} aria-label={`Show pushes on ${s}`}>
+              {s}
+            </button>
+          ) : null;
+        })}
 
-        <div className="table">
-          {!push && <p className="small">{t ? "Choose one of their pushes." : "Choose a team, or open the example."}</p>}
-          {push && t && (
-            <>
-              <h2>3. Did it stop them? {push.site} site, {groupWords(push.group, groups)}</h2>
-              <p className="line" data-team-line data-n={line.n}>{lineWords}</p>
-              {judged.length === 0 && <p className="small">No response has {MIN_ROUNDS} matched rounds on both sides of this push. Too few rounds to tell.</p>}
-              {shown.length > 0 && (
-                <table>
-                  <thead>
-                    <tr><th>Defender response</th><th>Rounds, with and without</th><th>Attacker round win</th><th>Plant rate</th><th>Verdict</th></tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((f) => (
-                      <tr
-                        key={f.response}
-                        data-response={f.response}
-                        className={`${f.verdict === "no clear effect" ? "noise" : ""} ${f.verdict === "too few rounds" ? "few" : ""} ${f.response === response ? "on" : ""}`}
-                        onClick={() => setResponse(f.response === response ? "" : f.response)}
-                      >
-                        <td>{abilityName(f.response)}</td>
-                        <td>{f.n_resp} with, {f.n_none} without</td>
-                        <td>{gapText(f.win_gap, f.win_range)}</td>
-                        <td>{gapText(f.plant_gap, f.plant_range)}</td>
-                        <td><b>{VERDICT_WORDS[f.verdict][0]}</b><br /><span className="small">{VERDICT_WORDS[f.verdict][1]}</span></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {few > 0 && (
-                <label className="small">
-                  <input type="checkbox" checked={showFew} onChange={(e) => setShowFew(e.target.checked)} /> Also list the {few} responses
-                  with too few rounds to judge
-                </label>
-              )}
+        {paid && active && (
+          <div className={`verdict v-${active.verdict.replace(/ /g, "-")}`} data-verdict aria-live="polite">
+            <strong>{VERDICT_WORDS[active.verdict][0]}</strong>
+            <p>
+              {name}: {VERDICT_WORDS[active.verdict][1]}. Round wins {gapText(active.win_gap, active.win_range)} points.{" "}
+              {active.n_resp} rounds with, {active.n_none} without.
+            </p>
+            <p className="note">Not confirmed on the newest rounds alone.</p>
+          </div>
+        )}
+
+        <div className="low" ref={lowEl}>
+          <div className="tally">
+            <p className="win">
+              <b ref={pctEl}>0%</b>
+              <span>attackers won{sideCounts ? `, ${sideCounts.attackers_won} of ${sideCounts.n}` : ""}</span>
+              <span className="side">{down ? `with ${name.replace(/ \(.*/, "")}` : "no response"}</span>
+            </p>
+            <div className="stack">
+              <div className="bins" ref={binsEl} />
+              <div className="spike" ref={spikeEl} />
+            </div>
+            <ol className="binnames">
+              {BINS.map((b) => (
+                <li key={b}><b ref={(el) => { countEls.current[b] = el; }}>0</b><i>{BIN_WORDS[b][0]}</i>{BIN_WORDS[b][1]}<i>{BIN_WORDS[b][2]}</i></li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="paint">
+            <h1>
+              <span>{pooled.fair.length} answers</span> <span>tried on</span> <span>{mapName}. {NUMBER[heldUp] || heldUp}</span> <span>held up.</span>
+            </h1>
+          </div>
+          <p className="sub">
+            {!c
+              ? "The round counts for this scene are not loaded, so nothing is drawn."
+              : `Hold the key and the ${real ? "real rounds" : "rounds"} change. ${pooled.games} pro games, fair rounds only. Not confirmed on the newest rounds.`}
+            {c && !real && <b> Lines drawn from counts. Round paths are not connected on this link.</b>}
+          </p>
+
+          <div className="keys" role="group" aria-label={`Defender responses on ${site} site, ${groupWords(group, groups)}`}>
+            {shownKeys.map((f, i) => {
+              const on = down && active?.response === f.response;
+              return (
+                <button
+                  key={f.response}
+                  className={`key ${on ? "on" : ""} k-${f.verdict.replace(/ /g, "-")}`}
+                  {...(i === 0 ? { "data-main": true } : {})}
+                  aria-pressed={on}
+                  onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); latchedRef.current = latched; press(f); }}
+                  onPointerUp={() => release(f, latchedRef.current)}
+                  onPointerCancel={() => { downAt.current = 0; setHeld(false); }}
+                  onClick={(e) => { if (e.detail === 0) { setResponse(f.response); setTouched(true); setLatched(!(latched && active?.response === f.response)); } }}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  <small>{paid ? VERDICT_WORDS[f.verdict][0] : "hold"}</small>
+                  <b>{haven.keys[f.response] || "?"}</b>
+                  <span>{abilityName(f.response)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="acts">
+            <label>
+              <span className="sr">Opponent</span>
+              <select value={t ? team : ""} onChange={(e) => pick(e.target.value, e.target.value ? teamPushes(cells, e.target.value, groups)[0]?.key : "")}>
+                <option value="">Pick the opponent</option>
+                {teams.map((x) => (
+                  <option key={x.id} value={x.id}>{x.name} ({x.pushes} pushes)</option>
+                ))}
+              </select>
+            </label>
+            <button className="plain" onClick={openPlan}>Print the plan</button>
+          </div>
+        </div>
+      </section>
+
+      {(touched || wrongLink) && (
+        <section className="more">
+          {wrongLink && <p className="notice" role="alert">This link does not match a team or a push on {mapName}. Pick the opponent above.</p>}
+          <div className="pick">
+            <h2>{t ? `${t.name}: most common pushes` : "Every team: pushes with a verdict"}</h2>
+            {t && <p className="small">Newest round on this map: {t.newest}</p>}
+            <div className="pushes">
+              {(t ? teamList : allPushes).map((p) => (
+                <button key={p.key} data-push={p.key} className={p.key === key ? "on" : ""} onClick={() => (t ? pick(team, p.key) : goPush(p.key))}>
+                  {p.site} site, {groupWords(p.group, groups)}
+                  <b>{t ? `${p.n} rounds` : `${p.judged} judged`}</b>
+                </button>
+              ))}
+            </div>
+            <p className="small">A push is 3 living attackers reaching a site. The time is counted from the start of the round.</p>
+          </div>
+
+          <div className="table">
+            <h2>Did it stop them? {site} site, {groupWords(group, groups)}</h2>
+            {t && line && <p className="line" data-team-line data-n={line.n}>{lineWords}</p>}
+            {teamRounds && (
+              <p className="legend">
+                <b>Thick: {teamRounds.length} {t.name} rounds</b> on this push{down ? ` with ${name} cast` : ""}. A square is a plant, a bar is no
+                plant, yellow is a round the defence held. <b>Faint: the fair rounds from all teams</b> on the same push.
+              </p>
+            )}
+            {t && lanes === null && (
+              <p className="notice">
+                Round paths are not connected on this link. The match data is licensed, so single rounds only draw on the
+                machine that holds it. The counts are real.
+              </p>
+            )}
+            {judged.length === 0 && <p className="small">No response has {MIN_ROUNDS} matched rounds on both sides of this push. Too few rounds to tell.</p>}
+            {shown.length > 0 && (
+              <table>
+                <thead>
+                  <tr><th>Defender response</th><th>Rounds, with and without</th><th>Attacker round win</th><th>Plant rate</th><th>Verdict</th></tr>
+                </thead>
+                <tbody>
+                  {shown.map((f) => (
+                    <tr
+                      key={f.response}
+                      data-response={f.response}
+                      className={`${f.verdict === "no clear effect" ? "noise" : ""} ${f.verdict === "too few rounds" ? "few" : ""} ${f.verdict === "held up" ? "stop" : ""} ${down && f.response === active?.response ? "on" : ""}`}
+                      onClick={() => {
+                        if (f.verdict === "too few rounds") return;
+                        const same = latched && f.response === active?.response;
+                        setResponse(f.response); setLatched(!same);
+                      }}
+                    >
+                      <td>{abilityName(f.response)}</td>
+                      <td>{f.n_resp} with, {f.n_none} without</td>
+                      <td>{gapText(f.win_gap, f.win_range)}</td>
+                      <td>{gapText(f.plant_gap, f.plant_range)}</td>
+                      <td><b>{VERDICT_WORDS[f.verdict][0]}</b><br /><span className="small">{VERDICT_WORDS[f.verdict][1]}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {few > 0 && (
+              <label className="small">
+                <input type="checkbox" checked={showFew} onChange={(e) => setShowFew(e.target.checked)} /> Also list the {few} responses
+                with too few rounds to judge
+              </label>
+            )}
+            <p className="small">The data gives where the caster stood, not where the ability landed. Click a row to hold that response on the map.</p>
+            <details>
+              <summary>How to read this</summary>
               <p className="small">
                 Every team's rounds, in points, response minus no response. Below zero means the attackers did worse. The
                 bracket is the range the true gap sits in 19 times out of 20. Only rounds where both teams had a full buy,
                 a living defender was within {pooled.rules.near_radius_cm / 100} m of the site, and the same number of
                 players were alive on each side. A response is a defender ability cast near the site in the{" "}
-                {pooled.rules.response_window_s} seconds before the push arrives. The data gives where the caster stood,
-                not where the ability landed. {paths ? "Click a row to draw only the rounds with that response." : ""}
+                {pooled.rules.response_window_s} seconds before the push arrives.
               </p>
               <p className="small">
-                Across {mapName}, {all.length} responses had enough rounds: {count("held up")} held up, {count("only cut plants")} only
-                cut plants, {count("went worse")} went worse and {count("no clear effect")} showed no clear effect. With this
-                many comparisons, one or two can pass by luck.
+                On the map each line is the centre of the living attackers, one point per 5 seconds, until 30 seconds after
+                they reach the site, so a line can cut a corner the players walked around. A square is a plant on this
+                site. A bar is no plant. Yellow marks a round the defence held, under a response that passed the fair
+                test. The smoke is never drawn at a spot, because the data does not prove where it landed. The large
+                figure is the plain share of rounds the attackers won. The verdict uses the matched gap, so the two can
+                differ by a few points. The clock shows the second each push arrived.
               </p>
-              <button className="main" onClick={() => setPlanOpen(!planOpen)}>{planOpen ? "Hide the one-page plan" : "Open the one-page plan"}</button>
-            </>
-          )}
-        </div>
-      </section>
-      {planOpen && push && t && <Plan pooled={pooled} t={t} push={push} rows={rows} line={lineWords} />}
+              <p className="small">
+                Across {mapName}, {judgedAll.length} responses had enough rounds: {count("held up")} held up, {count("only cut plants")} only
+                cut plants, {count("went worse")} went worse and {count("no clear effect")} showed no clear effect.{" "}
+                {pooled.fair.length - judgedAll.length} more had too few rounds. With this many comparisons, one or two can
+                pass by luck. The newest rounds (from {pooled.rules.holdout_from}) were read once for the strongest call
+                and did not confirm it.
+              </p>
+              <p className="small">
+                Map shape, callout names and ability keys: valorant-api.com. Match data: GRID, {pooled.rounds.toLocaleString()} rounds
+                from {pooled.games} games, built {pooled.built}. Sounds are made in the page.
+              </p>
+            </details>
+            <button className="plain strong" onClick={() => (planOpen ? setPlanOpen(false) : openPlan())}>{planOpen ? "Hide the one-page plan" : "Open the one-page plan"}</button>
+          </div>
+        </section>
+      )}
+      {planOpen && push && <Plan pooled={pooled} t={t} push={push} rows={rows} line={lineWords} />}
     </main>
   );
 }
