@@ -17,6 +17,8 @@ const binCount = (c, bin) => { const o = bin.slice(0, -1), won = c.won?.[o] ?? 0
 // '2026-03-27' -> '27 Mar 2026'
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const PASSED = ["held up", "only cut plants"];
+// Single rounds exist only on the machine that holds the licensed match data, so only that machine asks for them.
+const HAS_DATA = /^(localhost|127\.|\[::1\])/.test(window.location.hostname);
 
 const VERDICT_WORDS = {
   "held up": ["Held up", "attackers won the round less often"],
@@ -127,6 +129,7 @@ function Plan({ pooled, t, push, rows, line }) {
 function useJson(url, lazy = true) {
   const [state, setState] = useState(undefined); // undefined loading, null not there
   useEffect(() => {
+    if (!url) { setState(null); return; }
     if (!lazy) return;
     let live = true;
     fetch(url)
@@ -172,8 +175,8 @@ export default function App() {
       .catch(() => setError(true));
   }, [tries]);
   const counts = useJson("/scene.json");
-  const lanes = useJson("/local/lanes.json");
-  const paths = useJson("/local/paths.json", !!team && !!lanes); // heavy, so only once a team is picked
+  const lanes = useJson(HAS_DATA && "/local/lanes.json");
+  const paths = useJson(HAS_DATA && "/local/paths.json", !!team && !!lanes); // heavy, so only once a team is picked
 
   const cells = useMemo(() => (pooled ? toCells(pooled) : []), [pooled]);
   const teams = useMemo(
@@ -596,8 +599,8 @@ export default function App() {
                     >
                       <td>{abilityName(f.response)}</td>
                       <td>{f.n_resp} with, {f.n_none} without</td>
-                      <td>{gapText(f.win_gap, f.win_range)}</td>
-                      <td>{gapText(f.plant_gap, f.plant_range)}</td>
+                      <td>{f.verdict === "too few rounds" ? "not judged" : gapText(f.win_gap, f.win_range)}</td>
+                      <td>{f.verdict === "too few rounds" ? "not judged" : gapText(f.plant_gap, f.plant_range)}</td>
                       <td><b>{VERDICT_WORDS[f.verdict][0]}</b><br /><span className="small">{VERDICT_WORDS[f.verdict][1]}</span></td>
                     </tr>
                   ))}

@@ -2,7 +2,9 @@
 
 For VALORANT and Game Changers coaches: pick the opponent's favourite push and see what real teams did just before it, and what happened next.
 
-Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official GRID match data.
+Live page: https://anudeepb.tech/hackathon/cloud9
+
+Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official GRID match data. It is a student project, not made or endorsed by Cloud9, JetBrains, GRID or Riot Games.
 
 Licence: MIT, see [LICENSE](LICENSE). The licence covers the code. The GRID match data has its own terms and is not in this repo.
 
@@ -32,9 +34,9 @@ The built page is in `web/dist`. Run `npm --prefix web run preview` to open it. 
 - `sql/headline.sql` recounts the headline in SQL. Open it in DataGrip on a DuckDB data source.
 - `make pushcheck` draws 20 real rounds so a person can mark the push rule right or wrong by eye.
 - `.venv/bin/python checks/core.py` recounts every fair comparison with a second copy of the maths and replays three series from the data.
-- `cd web && npm install && npm run dev` opens the one screen. Choose a team, or press "Show me an example". Choose one of its most common pushes (a site plus a time group).
-- The map draws that team's rounds bright, over a faint sample of 60 rounds from all teams on the same push. This needs the match data on the same machine. Without it the page says the round paths are not connected.
-- The table names each response in full, for example "Omen smoke (Dark Cover)", with the fair test gaps, the range and a verdict. Rows with no clear effect are greyed out. Responses with too few rounds are behind a tick box.
+- `cd web && npm install && npm run dev` opens the one screen. Hold the big ability key (or press its letter) to swap the rounds with no defender ability for the rounds where a defender cast it. Then pick the opponent and one of its most common pushes (a site plus a time group).
+- The map draws that team's rounds thick, over the faint fair rounds from all teams on the same push. This needs the match data on the same machine. Without it the page says the round paths are not connected.
+- The table names each response in full, for example "Omen smoke (Dark Cover)", with the fair test gaps, the range and a verdict. Rows with no clear effect are greyed out. Responses with too few rounds are behind a tick box, with their round counts and no gap.
 - One line says how the team differs from other teams in plants and round wins, on attacker full buys. Under 20 team rounds on the push it widens to the whole site, and under 20 there it says too few rounds to tell. On 2026-12-25, 866 of 1,082 team and push views said too few, and 17 of the other 216 showed a clear gap.
 - "Open the one-page plan" shows the calls for that push with the round counts behind each, the other time groups on the same site, and the limits. It prints on one A4 page.
 
@@ -79,7 +81,7 @@ Run `sh scripts/facts.sh` after `make build`. Last run 2026-12-25, Haven only.
 - The team line uses a 99% range because it is made for every team and push. It is not matched for player counts. With 216 comparisons, about 4 can still pass by luck.
 - The calls in the plan come from every team's rounds, not only the opponent's. No team has enough rounds on one push and one response to judge alone.
 - 172 path points in the data sit outside the map image (136 rounds). The page leaves those points out and says how many. The cause in the position data is not found yet.
-- One map so far. The plan is printed, not saved. Not deployed yet.
+- One map so far. The plan is printed, not saved. The live page shows pooled counts only, and its lines are drawn from those counts.
 
 ## With the match data
 
