@@ -18,7 +18,7 @@ from . import fair, feed, maps, pushes
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PATH_SECONDS_AFTER = 30
 ROUND_KEYS = ("series", "game", "round", "date", "fold", "team", "site", "t", "group", "buy", "def_buy",
-              "att_alive", "def_alive", "def_near", "responses", "outcome", "attackers_won")
+              "att_alive", "def_alive", "def_near", "responses", "outcome", "attackers_won", "next", "next_planted")
 
 
 def one_series(args):
@@ -44,6 +44,16 @@ def one_series(args):
     return series_id, n_rounds, rows, None
 
 
+def unread(n_rounds, failed, n_series):
+    """Why these results must not replace the counts already on disk, or None when every series was read."""
+    if failed:
+        return (f"{len(failed)} of {n_series} series could not be read, first: {failed[0][0]} ({failed[0][1]}). "
+                "Nothing was written.")
+    if not n_rounds:
+        return f"No rounds were read from {n_series} series. Nothing was written."
+    return None
+
+
 def main(map_name):
     games = feed.valid_games(map_name)
     by_series = collections.defaultdict(set)
@@ -58,6 +68,8 @@ def main(map_name):
         rows += rs
         if err:
             failed.append([sid, err])
+    if why := unread(n_rounds, failed, len(jobs)):
+        sys.exit(why)
     odd = [r for r in rows if not (0 <= r["def_near"] <= r["def_alive"] <= 5 and 1 <= r["att_alive"] <= 5)]
     if odd:
         sys.exit(f"{len(odd)} rounds have living player counts outside 0 to 5, first: "
@@ -67,6 +79,9 @@ def main(map_name):
     fair_rows = [r for r in rows if fair.is_fair(r)]
     fair_table = fair.table(rows)
     cells = pushes.pool(rows)
+    went = pushes.pool_next(rows)
+    if sum(c["n"] for c in went.values()) != sum(r["outcome"] == "turned_back" for r in rows):
+        sys.exit("The rounds that went to another site do not add up to the rounds that turned back. Nothing was written.")
     teams = {}
     for r in rows:
         t = teams.setdefault(r["team"], {"name": r["team_name"], "newest": r["date"], "pushes": 0})
@@ -95,6 +110,8 @@ def main(map_name):
         "columns": ["team", "site", "bucket", "buy", "response", "n", "planted", "turned_back", "held", "attackers_won", "wiped"],
         "cells": [list(k) + [c["n"], c["planted"], c["turned_back"], c["held"], c["attackers_won"], c["wiped"]]
                   for k, c in sorted(cells.items())],
+        "next_columns": ["team", "site", "group", "next", "n", "planted"],
+        "next": [list(k) + [c["n"], c["planted"]] for k, c in sorted(went.items())],
     }
     out = ROOT / "web" / "public"
     (out / "local").mkdir(parents=True, exist_ok=True)

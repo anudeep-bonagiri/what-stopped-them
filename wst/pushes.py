@@ -52,19 +52,30 @@ def responses(rnd, site_xy, t_arrive):
     return sorted(out)
 
 
-def outcome(rnd, site, t_arrive, sites):
-    """planted: spike went down on this site. turned_back: the group showed up at another site, or planted there.
-    Neither, so the push ended at this site without a plant: held if the defence won the round,
-    wiped if the attackers won it anyway (they killed the defence and had no need to plant)."""
+def went_next(rnd, site, t_arrive, sites):
+    """The other site the group went to after this push: where the spike went down, or the first other site
+    ARRIVE_COUNT living attackers stood at together. None when they planted here or the push ended here."""
     plant = rnd.get("plant")
     if plant:
-        return "planted" if nearest_site((plant["x"], plant["y"]), sites) == site else "turned_back"
+        spot = nearest_site((plant["x"], plant["y"]), sites)
+        return None if spot == site else spot
     for t, pos in rnd["samples"]:
         if t <= t_arrive:
             continue
         for other, centre in sites.items():
             if other != site and attackers_at(pos, rnd["side_of"], centre) >= ARRIVE_COUNT:
-                return "turned_back"
+                return other
+    return None
+
+
+def outcome(rnd, site, t_arrive, sites):
+    """planted: spike went down on this site. turned_back: the group showed up at another site, or planted there.
+    Neither, so the push ended at this site without a plant: held if the defence won the round,
+    wiped if the attackers won it anyway (they killed the defence and had no need to plant)."""
+    if went_next(rnd, site, t_arrive, sites):
+        return "turned_back"
+    if rnd.get("plant"):
+        return "planted"
     return "wiped" if rnd["winner"] == "attacker" else "held"
 
 
@@ -120,6 +131,7 @@ def describe(rnd, sites):
         return None
     site, t = found
     alive, dead = alive_at(rnd, t)
+    after = went_next(rnd, site, t, sites)
     return {
         "series": rnd["series"], "game": rnd["game"], "round": rnd["round"], "date": rnd["date"],
         "team": rnd["attacker"]["id"], "team_name": rnd["attacker"]["name"],
@@ -130,6 +142,7 @@ def describe(rnd, sites):
         "responses": responses(rnd, sites[site], t) or ["none"],
         "outcome": outcome(rnd, site, t, sites),
         "attackers_won": rnd["winner"] == "attacker",
+        "next": after, "next_planted": bool(after and rnd.get("plant")),
     }
 
 
@@ -143,6 +156,17 @@ def pool(rows):
             c["n"] += 1
             c[r["outcome"]] += 1
             c["attackers_won"] += int(r["attackers_won"])
+    return cells
+
+
+def pool_next(rows):
+    """Rounds that left for another site, per (team, site, time group, other site), and how many planted there."""
+    cells = {}
+    for r in rows:
+        if r["next"]:
+            c = cells.setdefault((r["team"], r["site"], r["group"], r["next"]), {"n": 0, "planted": 0})
+            c["n"] += 1
+            c["planted"] += int(r["next_planted"])
     return cells
 
 

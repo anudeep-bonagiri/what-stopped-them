@@ -3,7 +3,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wst import fair, maps, pushes  # noqa: E402
+from wst import build, fair, maps, pushes  # noqa: E402
 
 SITES = {"A": [0, 0], "B": [10000, 0]}
 SIDE = {"a1": "attacker", "a2": "attacker", "a3": "attacker", "d1": "defender"}
@@ -66,6 +66,35 @@ def test_outcomes():
     assert pushes.outcome(stayed, "A", 20, SITES) == "held"
     won_anyway = rnd([(20, at((0, 0))), (50, at((300, 0)))], winner="attacker")
     assert pushes.outcome(won_anyway, "A", 20, SITES) == "wiped"  # no plant, attackers won: not a stop
+
+
+def test_went_next_names_the_other_site():
+    here = rnd([(20, at((0, 0)))], plant={"t": 30, "x": 50, "y": 0})
+    planted_there = rnd([(20, at((0, 0)))], plant={"t": 60, "x": 9900, "y": 0})
+    rotated = rnd([(20, at((0, 0))), (50, at((10000, 0)))])
+    stayed = rnd([(20, at((0, 0))), (50, at((300, 0)))])
+    assert pushes.went_next(here, "A", 20, SITES) is None
+    assert pushes.went_next(planted_there, "A", 20, SITES) == "B"
+    assert pushes.went_next(rotated, "A", 20, SITES) == "B"
+    assert pushes.went_next(stayed, "A", 20, SITES) is None
+    assert pushes.describe(planted_there, SITES)["next"] == "B"
+    assert pushes.describe(planted_there, SITES)["next_planted"] is True
+    assert pushes.describe(rotated, SITES)["next_planted"] is False
+
+
+def test_next_counts_add_up_to_the_rounds_that_turned_back():
+    rows = [pushes.describe(r, SITES) for r in (
+        rnd([(20, at((0, 0)))], plant={"t": 30, "x": 50, "y": 0}),
+        rnd([(20, at((0, 0)))], plant={"t": 60, "x": 9900, "y": 0}),
+        rnd([(20, at((0, 0))), (50, at((10000, 0)))]),
+        rnd([(20, at((0, 0))), (50, at((300, 0)))]))]
+    assert pushes.pool_next(rows) == {("t1", "A", "mid", "B"): {"n": 2, "planted": 1}}
+
+
+def test_build_stops_before_writing_when_the_feed_was_not_read():
+    assert build.unread(0, [], 396) == "No rounds were read from 396 series. Nothing was written."
+    assert "3 of 396 series could not be read" in build.unread(8000, [["1", "x"], ["2", "x"], ["3", "x"]], 396)
+    assert build.unread(8137, [], 396) is None
 
 
 def test_time_groups():
