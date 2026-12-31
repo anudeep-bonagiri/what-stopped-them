@@ -95,3 +95,19 @@ def test_pushcheck_picks_the_same_spread_of_rounds_every_time():
     assert len({(r["site"], r["group"]) for r in a}) == 9
     assert len({r["round"] for r in a}) == 20
 
+
+
+def test_pushcheck_site_letter_sits_inside_its_own_circle_and_on_the_image():
+    radius = 150
+    for x, y in [(360, 150), (360, 450), (375, 735), (5, 5), (895, 895)]:
+        lx, ly = pushcheck.label_spot(x, y, radius)
+        assert 0 < lx < pushcheck.SIZE and pushcheck.BAR < ly - 14 and ly + 14 < pushcheck.SIZE
+    for x, y in [(360, 150), (360, 450), (375, 735)]:  # about where the three Haven sites fall
+        lx, ly = pushcheck.label_spot(x, y, radius)
+        assert (lx - x) ** 2 + (ly - y) ** 2 < radius ** 2
+
+
+def test_pushcheck_draws_nothing_from_after_the_arrival():
+    import inspect
+    source = inspect.getsource(pushcheck.draw)
+    assert 'rnd.get("plant")' not in source and "outcome" not in source

@@ -51,18 +51,34 @@ def px(m, xy):
     return u * SIZE, v * SIZE
 
 
+BAR = 22  # height of the title strip at the top of each drawing
+
+
+def label_spot(x, y, radius):
+    """Centre of a site's letter box: inside that site's own circle, near its top, and never off the image or under the title strip."""
+    lx = min(max(x, 16), SIZE - 16)
+    ly = min(max(y - radius + 20, BAR + 18), SIZE - 18)
+    return lx, ly
+
+
+def font(size=22):
+    from PIL import ImageFont
+    return ImageFont.load_default(size=size)
+
+
 def draw(base, m, rnd, row, number):
     from PIL import ImageDraw
     img = base.copy()
     d = ImageDraw.Draw(img, "RGBA")
     radius = pushes.ARRIVE_RADIUS * abs(m["xMultiplier"]) * SIZE
     t = row["t"]
+    labels = []
     for site, centre in m["sites"].items():
         x, y = px(m, centre)
         chosen = site == row["site"]
         d.ellipse([x - radius, y - radius, x + radius, y + radius],
                   outline=(255, 221, 0, 255) if chosen else (200, 200, 200, 140), width=4 if chosen else 1)
-        d.text((x - 4, y - radius - 16), site, fill=(255, 221, 0, 255) if chosen else (200, 200, 200, 200))
+        labels.append((site, x, y, chosen))
     side = rnd["side_of"]
     tracks = collections.defaultdict(list)
     at_arrival, last = {}, {}
@@ -96,13 +112,15 @@ def draw(base, m, rnd, row, number):
         inside += int(here)
         d.ellipse([x - 7, y - 7, x + 7, y + 7], fill=(235, 50, 50, 255 if fresh else 110),
                   outline=(255, 255, 255, 255) if here else None, width=2)
-    if rnd.get("plant"):
-        x, y = px(m, (rnd["plant"]["x"], rnd["plant"]["y"]))
-        d.line([x - 8, y - 8, x + 8, y + 8], fill=(60, 220, 90, 255), width=3)
-        d.line([x - 8, y + 8, x + 8, y - 8], fill=(60, 220, 90, 255), width=3)
-    d.rectangle([0, 0, SIZE, 22], fill=(0, 0, 0, 200))
-    d.text((6, 5), f"Round {number:02d}: the rule says site {row['site']} at {t:.1f} s, {inside} attackers inside the yellow circle",
-           fill=(255, 255, 255, 255))
+    # Nothing from after the arrival is drawn (no plant spot): the reader must judge the arrival, not the ending.
+    for site, x, y, chosen in labels:
+        lx, ly = label_spot(x, y, radius)
+        d.rectangle([lx - 13, ly - 14, lx + 13, ly + 14], fill=(0, 0, 0, 215),
+                    outline=(255, 221, 0, 255) if chosen else (200, 200, 200, 255))
+        d.text((lx, ly), site, anchor="mm", font=font(), fill=(255, 221, 0, 255) if chosen else (230, 230, 230, 255))
+    d.rectangle([0, 0, SIZE, BAR], fill=(0, 0, 0, 200))
+    d.text((6, BAR // 2), f"Round {number:02d}: the rule says site {row['site']} at {t:.1f} s, {inside} attackers inside the yellow circle",
+           anchor="lm", font=font(15), fill=(255, 255, 255, 255))
     return img, inside
 
 
@@ -116,7 +134,8 @@ Each drawing shows one real round at the second the rule chose.</p>
 <ul><li>Yellow circle: the site the rule chose, 22 m around its centre. Grey circles: the other sites.</li>
 <li>Red dots: living attackers at that second. A white ring means inside the yellow circle. A faint red dot is a last known spot from earlier.</li>
 <li>Orange lines: where the attackers were in the 15 seconds before.</li>
-<li>Blue dots: living defenders, last known spot. Green cross: where the spike went down later, if it did.</li></ul>
+<li>Blue dots: living defenders, last known spot.</li>
+<li>Each site's letter sits in a box inside its own circle, near the top. Nothing from after that second is drawn.</li></ul>
 <p><b>Right</b>: at about that second the attackers really did arrive at that site as a group, and it was the first site they hit.
 <b>Wrong</b>: wrong site, clearly too early or too late, or not a push at all (for example players only passing by).</p>
 <p>Mark all 20, then press Save and move the file to <code>docs/pushcheck.json</code>.</p>
@@ -170,8 +189,7 @@ def main():
                      "site": row["site"], "t": row["t"]})
         sections.append(
             f"<section><h2>Round {number:02d}: site {row['site']} at {row['t']:.1f} s</h2><img src='{name}' alt='round {number}'>"
-            f"<p class='small'>{html.escape(str(row['series']))}, {html.escape(str(row['round']))}, {row['date']}. "
-            f"What happened next by the rule: {row['outcome'].replace('_', ' ')}.</p>"
+            f"<p class='small'>{html.escape(str(row['series']))}, {html.escape(str(row['round']))}, {row['date']}.</p>"
             f"<p><label><input type='radio' name='r{number - 1}' value='right'> Right</label>"
             f"<label><input type='radio' name='r{number - 1}' value='wrong'> Wrong</label>"
             f"<input type='text' id='n{number - 1}' placeholder='note (optional)'></p></section>")
