@@ -19,13 +19,12 @@
   --top-rule: var(--ink);
   color-scheme: light dark;
 }
-/* Dark: the page goes to the ink, the floor of the map is the sky blue and the runs are ink on it. Yellow keeps its one job. */
+/* Dark: the page goes to the ink and the floor of the map to a deeper blue. The runs stay white so they show on floor and wall. Yellow keeps its one job. */
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: var(--ink);
     --text: var(--white);
-    --floor: var(--sky);
-    --line: var(--ink);
+    --floor: #176a96;
     --key-bg: var(--sky);
     --key-fg: var(--ink);
     --key-edge: #176a96;
@@ -35,9 +34,6 @@
   }
   .scene .mapkey .lt { display: none; }
   .scene .mapkey .dk { display: inline; }
-  /* the marks are ink on the blue floor, so the key shows them on a chip of floor */
-  .scene .k:not(.wedge) { background: var(--ink); box-shadow: 0 0 0 4px var(--sky); margin: 0 8px 0 10px; }
-  .scene .k.dot { background: var(--sky); border-top-color: var(--ink); height: 2px; }
 }
 * { box-sizing: border-box; }
 html { background: var(--ink); }

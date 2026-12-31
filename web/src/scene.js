@@ -2,6 +2,7 @@
 // Plain canvas 2D. Everything on screen is a pure function of the clock, so a hold can interrupt at any frame.
 export const SKY = "#2EA9E6";
 export const INK = "#0C1520";
+const DEEP = "#176A96";
 export const WHITE = "#F6F8F9";
 export const GREY = "#7E8B96";
 export const YELLOW = "#FFE234";
@@ -11,10 +12,10 @@ export const BINS = ["planted+", "wiped+", "turned_back+", "planted-", "held-", 
 export const binOf = (r) => `${r.o}${r.w ? "+" : "-"}`;
 const GROUP_GAP = 16; // the same gap the page leaves between the two groups
 
-// Light: sky walls, ink floor, white runs. Dark: the page goes to ink, the floor is sky and the runs are ink.
+// Light: sky walls, ink floor, white runs. Dark: ink walls, a deeper blue floor. The runs stay white, because a run can cross a wall.
 const THEMES = {
   light: { page: SKY, floor: INK, line: WHITE, text: INK },
-  dark: { page: INK, floor: SKY, line: INK, text: WHITE },
+  dark: { page: INK, floor: DEEP, line: WHITE, text: WHITE },
 };
 const PULL_MS = 400;
 const FLY_MS = 460;
