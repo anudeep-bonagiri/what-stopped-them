@@ -14,13 +14,13 @@ Written and committed before any answer exists. December 31, 2026.
 
 ## Second reading, December 31, 2026
 
-The first reading gave 12 of 20. A tester then found the drawings were faulty: the letter for site A was drawn off the picture, the letter B sat on the bottom edge of the A circle, and a green cross showed where the spike went down later. So that number is withdrawn.
+The first reading gave 12 of 20. A tester then found the drawings were faulty: the letter for site A was drawn off the picture, the letter B sat on the bottom edge of the A circle, and a green cross showed where the spike went down later. 12 of 20 stays the result of the plan above, and its answers are in [push_read_first.csv](push_read_first.csv). The plan said one run, so this second reading is extra. It was not planned before the first, and this section was committed together with its answers.
 
 `wst/pushcheck.py` now draws each site's letter in a box inside its own circle and draws nothing from after the arrival. The same 20 rounds (same seed) were drawn again and read again, once. Everything above still applies: two readers, each alone, right only when both say right, pass mark 16.
 
 **Readers.** A: claude-opus-5-6 (Anthropic), through `claude -p` with only the file reading tool. B: gpt-6-sol (OpenAI), through `codex exec` with the 20 images attached. One call each, each in an empty folder that held only the 20 drawings.
 
-**Result.** 15 of 20 right to both. Under the pass mark of 16. Every answer is in [push_read.csv](push_read.csv).
+**Result.** 15 of 20 right to both. Under the pass mark of 16. So the rule did not pass either time. Every answer is in [push_read.csv](push_read.csv).
 
 **Limits.** These rounds had been read once before with the faulty drawings, so this is a repeat, not a fresh sample. With the later plant gone, a reader can only judge the arrival from the 15 seconds before it. No person looked.
 

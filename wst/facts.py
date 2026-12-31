@@ -9,19 +9,22 @@ Holdout is read once, here, and nothing is picked from it.
 Usage: python -m wst.facts
 """
 import collections
+import csv
 import json
 import math
 import pathlib
 import sys
 
-from . import fair
+from . import fair, pushcheck, pushes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 POOLED = ROOT / "web" / "public" / "pooled.json"
 ROUNDS = ROOT / "web" / "public" / "local" / "rounds.json"
 PATHS = ROOT / "web" / "public" / "local" / "paths.json"
 SCENE = ROOT / "web" / "public" / "scene.json"
-PUSHCHECK = ROOT / "docs" / "pushcheck.json"
+PUSH_READ = ROOT / "docs" / "push_read.csv"
+PUSH_READ_FIRST = ROOT / "docs" / "push_read_first.csv"
+PASS_MARK = 16  # of 20, set in docs/PUSH_READ.md before the first answer
 OUT = ROOT / "docs" / "facts.json"
 PASSES = ("held up", "only cut plants")
 
@@ -127,18 +130,37 @@ def page_agrees(table, counts, pooled):
     return bad
 
 
+def marks(path, rows):
+    """The answers in one reading of the 20 drawings, as {checked, right}. A round is right only when both readers said so.
+    The file holds no match ids: each line is a drawing number with the site and second the rule chose. Those have to be
+    what the rule chooses today, or the marks belong to an older rule and none of them count."""
+    if not path.exists():
+        return {"checked": 0, "right": 0}, f"{path.name} is missing"
+    with open(path, newline="", encoding="utf-8") as f:
+        read = list(csv.DictReader(f))
+    drawn = dict(enumerate(pushcheck.pick(rows), 1))
+    old = [m for m in read if int(m["round"]) not in drawn or drawn[int(m["round"])]["site"] != m["site"]
+           or abs(drawn[int(m["round"])]["t"] - float(m["second"])) > 0.01]
+    if old:
+        return {"checked": 0, "right": 0}, (f"{len(old)} of the {len(read)} marks are for another site or second than the rule "
+                                            "chooses now. Draw the rounds again with `make pushcheck` and have them read again")
+    if len(read) < 20:
+        return {"checked": 0, "right": 0}, f"only {len(read)} of 20 rounds are marked"
+    return {"checked": len(read), "right": sum(m["reader_a"] == m["reader_b"] == "right" for m in read)}, None
+
+
 def push_rule(rows):
-    """Rounds two AI models marked right or wrong by eye (docs/PUSH_READ.md); right only when both said so. Only marks on rounds that exist in rounds.json count."""
-    if not PUSHCHECK.exists():
-        return {"checked": 0, "right": 0}, "not checked yet: docs/pushcheck.json is missing. Run `make pushcheck` and mark the 20 drawings."
-    index = {(str(r["series"]), str(r["game"]), str(r["round"])) for r in rows}
-    marks = [t for t in json.loads(PUSHCHECK.read_text())
-             if (str(t.get("series")), str(t.get("game")), str(t.get("round"))) in index and isinstance(t.get("right"), bool)]
-    right = sum(t["right"] for t in marks)
-    note = f"two AI models, not a person, marked {len(marks)} drawn rounds by eye, both called the rule right on {right}"
-    if len(marks) < 20:
-        note = f"not checked yet: only {len(marks)} of 20 rounds are marked in docs/pushcheck.json"
-    return {"checked": len(marks), "right": right}, note
+    """Rounds two AI models marked right or wrong by eye (docs/PUSH_READ.md): the planned reading, then the second one
+    after the drawings were repaired."""
+    second, why = marks(PUSH_READ, rows)
+    first, why_first = marks(PUSH_READ_FIRST, rows)
+    if why or why_first:
+        return second, first, f"not checked for this rule: {why or why_first}"
+    note = (f"two AI models, not a person, read {first['checked']} drawn rounds. The planned reading: both called the rule right on "
+            f"{first['right']} of {first['checked']}. A second reading, not planned, after faults in the drawings were repaired: "
+            f"{second['right']} of {second['checked']}. The pass mark is {PASS_MARK}, so it "
+            + ("did not pass either time" if max(first["right"], second["right"]) < PASS_MARK else "did not pass as planned" if first["right"] < PASS_MARK else "passed as planned"))
+    return second, first, note
 
 
 def main():
@@ -194,7 +216,7 @@ def main():
         sys.exit("The page's files do not match a recount from the rounds, so no facts were written:\n  " + "\n  ".join(bad[:10]))
     on_page["files_checked"] = f"pooled.json fair table ({len(table)} rows) and scene.json ({len(counts)} responses, both sides) equal the recount"
 
-    checked, check_note = push_rule(rows)
+    checked, checked_first, check_note = push_rule(rows)
     facts = {
         "map": pooled["map"], "built": pooled["built"],
         "games": pooled["games"], "rounds": pooled["rounds"],
@@ -214,7 +236,7 @@ def main():
                    "failed_on_new_rounds_how": {"went worse": failed_how["went worse"], "no clear effect": failed_how["no clear effect"]}},
         "page": on_page,
         "calls": calls,
-        "push_rule": checked, "push_rule_note": check_note,
+        "push_rule": checked, "push_rule_first": checked_first, "push_rule_pass_mark": PASS_MARK, "push_rule_note": check_note,
         "test_size": (f"The held-out test is small: {len(holdout)} pushes on or after {pooled['rules']['holdout_from']}, "
                       f"{len(fair_holdout)} of them fair rounds, on one map ({pooled['map'].capitalize()}). "
                       f"A response needs {fair.MIN_ROUNDS} matched rounds on each side there, so many calls end as too few rounds, not as wrong."),
@@ -257,6 +279,8 @@ def say(f):
     h, t, o = f["headline"], f["headline"]["tune"], f["headline"]["holdout"]
     lines = say_page(f) + [
         f"Map {f['map']}, built {f['built']}: {f['games']} games, {f['rounds']} rounds, {f['rounds_with_push']} with a push, {f['fair_rounds']} fair rounds.",
+        f"Rules: {pushes.ARRIVE_COUNT} attackers within {pushes.ARRIVE_RADIUS // 100} m of a site is a push. A defender cast within {pushes.RESPONSE_RADIUS // 100} m "
+        f"in the {pushes.RESPONSE_WINDOW} seconds before is a response. Time groups cut at {pushes.GROUPS[0][2]} and {pushes.GROUPS[1][2]} seconds. Ranges are 95% ranges.",
         f"No plant in {f['no_plant_rounds']} rounds, and in {f['wiped_rounds']} of those the attackers won anyway. {f['turned_back_rounds']} pushes turned back.",
         f"Older rounds: {f['tune_rounds']} pushes ({f['fair_tune_rounds']} fair). Held out from {f['holdout_from']}: {f['holdout_rounds']} pushes ({f['fair_holdout_rounds']} fair).",
     ]
@@ -278,6 +302,9 @@ def say(f):
         f"{i['on_new_rounds']['passed']} pass it and {i['on_new_rounds']['too_few']} have too few rounds to tell.",
         f"  {i['before_wrong']} of {i['of']} did not hold both times (" + (", ".join(f"{n} {why}" for why, n in i["why"].items()) or "none")
         + "). Most of that is small sample, not proof the call is wrong.",
+        f"  Each of the {i['of']} calls, with its fair verdict on the older rounds, then on the newest:",
+        *(f"    {c['response']} on {c['site']} {c['group']}: {c['fair_tune']}, then {c['fair_holdout']} "
+          f"({c['holdout_n_resp']} rounds against {c['holdout_n_none']})." for c in f["calls"]),
         f"Push rule: {f['push_rule_note']}.".replace("..", "."),
         f["test_size"],
     ]

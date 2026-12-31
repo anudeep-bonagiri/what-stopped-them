@@ -69,22 +69,41 @@ def test_sql_recount_agrees_with_the_app_maths(tmp_path):
     assert got[3] == pytest.approx(h["win_range"][0], abs=0.11) and got[4] == pytest.approx(h["win_range"][1], abs=0.11)
 
 
-def test_push_rule_counts_only_real_rounds_marked_true_or_false(tmp_path, monkeypatch):
-    rows = [row(i, "tune", "none", True, True) for i in range(25)]
-    marks = [{"series": "s", "game": "g", "round": f"round-{i}", "right": i % 5 != 0} for i in range(22)]
-    marks += [{"series": "s", "game": "g", "round": "round-23", "right": None},      # not marked
-              {"series": "s", "game": "g", "round": "round-999", "right": True}]     # not a real round
-    path = tmp_path / "pushcheck.json"
-    path.write_text(json.dumps(marks))
-    monkeypatch.setattr(facts, "PUSHCHECK", path)
-    counted, _ = facts.push_rule(rows)
-    assert counted == {"checked": 22, "right": 17}
+def read_file(path, rows, right=20, shift=0.0):
+    drawn = pushcheck.pick(rows)
+    path.write_text("round,site,second,reader_a,reader_b\n" + "".join(
+        f"{n},{r['site']},{r['t'] + shift},right,{'right' if n <= right else 'unsure'}\n" for n, r in enumerate(drawn, 1)))
+    return path
 
 
-def test_push_rule_says_not_checked_when_the_file_is_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr(facts, "PUSHCHECK", tmp_path / "nothing.json")
-    counted, note = facts.push_rule([])
-    assert counted == {"checked": 0, "right": 0} and note.startswith("not checked yet")
+def some_rounds():
+    return [{"series": "s", "game": "g", "round": f"round-{i}", "site": "ABC"[i % 3], "group": "mid", "t": 20.0 + i} for i in range(40)]
+
+
+def test_push_marks_count_a_round_only_when_both_readers_said_right(tmp_path):
+    counted, why = facts.marks(read_file(tmp_path / "read.csv", some_rounds(), right=15), some_rounds())
+    assert counted == {"checked": 20, "right": 15} and why is None
+
+
+def test_push_marks_from_an_older_rule_do_not_count(tmp_path):
+    counted, why = facts.marks(read_file(tmp_path / "read.csv", some_rounds(), shift=1.5), some_rounds())
+    assert counted == {"checked": 0, "right": 0}
+    assert "20 of the 20 marks are for another site or second" in why
+
+
+def test_push_rule_says_not_checked_when_a_reading_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(facts, "PUSH_READ", tmp_path / "none.csv")
+    monkeypatch.setattr(facts, "PUSH_READ_FIRST", tmp_path / "none.csv")
+    second, first, note = facts.push_rule(some_rounds())
+    assert second == first == {"checked": 0, "right": 0} and note.startswith("not checked")
+
+
+def test_push_rule_gives_the_planned_reading_first_and_says_it_did_not_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(facts, "PUSH_READ", read_file(tmp_path / "second.csv", some_rounds(), right=15))
+    monkeypatch.setattr(facts, "PUSH_READ_FIRST", read_file(tmp_path / "first.csv", some_rounds(), right=12))
+    second, first, note = facts.push_rule(some_rounds())
+    assert (first["right"], second["right"]) == (12, 15)
+    assert note.index("12 of 20") < note.index("15 of 20") and "did not pass either time" in note
 
 
 def test_pushcheck_picks_the_same_spread_of_rounds_every_time():

@@ -1,21 +1,21 @@
-round,site,reader_a,reader_b,both_right,why_a,why_b
-1,A,right,right,yes,"One attacker is already on A, two are crossing the edge from the long corridor and the other two are close behind on the same path.",Three attackers have entered A from two approaches.
-2,A,right,right,yes,Four attackers are moving up the long corridor together and the front one has turned the corner towards A.,Three attackers arrive together at A’s eastern entrance.
-3,A,right,right,yes,Three attackers ran up the short entrance into A together while a fourth came up the long corridor.,Three attackers move into A through its southern passage.
-4,B,right,right,yes,"Four attackers ran quickly from two sides into the courtyard facing B, though they are still just outside the site itself.",Three attackers reach B together from the east.
-5,B,right,right,yes,"Four attackers came through the courtyard into B, with one at the doorway and one already across the site.",Four attackers have converged on B.
-6,B,unsure,right,no,"Three attackers are in the courtyard outside B, but the other two are spread towards the garage and C, so this could be mid control rather than a push.",Three attackers reach B from the eastern approach.
-7,C,right,right,yes,Four attackers moved together down the long corridor and are at the entrance to C.,Four attackers converge on C from the east.
-8,C,right,wrong,no,"Two attackers are entering from the garage while one comes in from the long corridor with another behind, which looks like a split push on C.","The three inside C’s circle are spread across separate approaches, with another attacker near B."
-9,C,right,right,yes,One attacker is already on C and three more are together at the corridor entrance behind.,Three attackers arrive at C along the eastern approach.
-10,A,right,right,yes,"Three attackers ran from the lobby into A, with one across the site, one at its entrance and one following.",Three attackers enter A across its northern approaches.
-11,A,unsure,unsure,no,"Three attackers are bunched in the short entrance to A but barely moved in 15 seconds, so they may be holding rather than arriving.","Three attackers cluster at A’s southern boundary, but the drawing does not show whether they commit to the site."
-12,A,right,right,yes,"One attacker is deep in A, two are coming up the short entrance and two more are at the start of the long corridor.",Attackers enter A from both the western and southern approaches.
-13,B,right,right,yes,"Three attackers ran through the courtyard into B, with one on the site and one already past it.",Three attackers reach B from the east and north.
-14,B,right,right,yes,"Four attackers moved together through mid to the B courtyard with the fifth following, and no one went to another site.",Three attackers enter B from the eastern approach.
-15,B,right,right,yes,Four attackers have just gathered right outside the B doorway after moving in from mid.,Four attackers are grouped inside B’s circle.
-16,C,right,right,yes,Three attackers moved up the long corridor to the C entrance together with a fourth just behind.,Three attackers reach C together from the east.
-17,C,right,right,yes,Two attackers have just come onto C from the long corridor and a third arrived right behind them.,Three attackers have moved into C.
-18,C,unsure,right,no,"C looks like the right site, but two attackers had already moved around inside it before the third came from the garage, so the moment may be several seconds late.",Three attackers converge on C despite one attacker remaining near B.
-19,A,right,right,yes,"Four attackers rushed up the long corridor to A, with one already across the site and one at its entrance.",Three attackers enter A across multiple approaches.
-20,A,unsure,unsure,no,"Three attackers are stacked at the very edge of the A circle with no movement trails, so they may be waiting in the corridor rather than arriving.","The attackers cluster at A’s eastern boundary, but their short trails do not settle whether they push in."
+round,site,second,reader_a,reader_b,both_right,why_a,why_b
+1,A,11.93,right,right,yes,"One attacker is already on A, two are crossing the edge from the long corridor and the other two are close behind on the same path.",Three attackers have entered A from two approaches.
+2,A,45.46,right,right,yes,Four attackers are moving up the long corridor together and the front one has turned the corner towards A.,Three attackers arrive together at A’s eastern entrance.
+3,A,21.22,right,right,yes,Three attackers ran up the short entrance into A together while a fourth came up the long corridor.,Three attackers move into A through its southern passage.
+4,B,8.49,right,right,yes,"Four attackers ran quickly from two sides into the courtyard facing B, though they are still just outside the site itself.",Three attackers reach B together from the east.
+5,B,42.79,right,right,yes,"Four attackers came through the courtyard into B, with one at the doorway and one already across the site.",Four attackers have converged on B.
+6,B,32.33,unsure,right,no,"Three attackers are in the courtyard outside B, but the other two are spread towards the garage and C, so this could be mid control rather than a push.",Three attackers reach B from the eastern approach.
+7,C,17.43,right,right,yes,Four attackers moved together down the long corridor and are at the entrance to C.,Four attackers converge on C from the east.
+8,C,59.67,right,wrong,no,"Two attackers are entering from the garage while one comes in from the long corridor with another behind, which looks like a split push on C.","The three inside C’s circle are spread across separate approaches, with another attacker near B."
+9,C,37.71,right,right,yes,One attacker is already on C and three more are together at the corridor entrance behind.,Three attackers arrive at C along the eastern approach.
+10,A,15.49,right,right,yes,"Three attackers ran from the lobby into A, with one across the site, one at its entrance and one following.",Three attackers enter A across its northern approaches.
+11,A,47.55,unsure,unsure,no,"Three attackers are bunched in the short entrance to A but barely moved in 15 seconds, so they may be holding rather than arriving.","Three attackers cluster at A’s southern boundary, but the drawing does not show whether they commit to the site."
+12,A,24.06,right,right,yes,"One attacker is deep in A, two are coming up the short entrance and two more are at the start of the long corridor.",Attackers enter A from both the western and southern approaches.
+13,B,18.94,right,right,yes,"Three attackers ran through the courtyard into B, with one on the site and one already past it.",Three attackers reach B from the east and north.
+14,B,47.55,right,right,yes,"Four attackers moved together through mid to the B courtyard with the fifth following, and no one went to another site.",Three attackers enter B from the eastern approach.
+15,B,22.4,right,right,yes,Four attackers have just gathered right outside the B doorway after moving in from mid.,Four attackers are grouped inside B’s circle.
+16,C,16.79,right,right,yes,Three attackers moved up the long corridor to the C entrance together with a fourth just behind.,Three attackers reach C together from the east.
+17,C,79.11,right,right,yes,Two attackers have just come onto C from the long corridor and a third arrived right behind them.,Three attackers have moved into C.
+18,C,23.77,unsure,right,no,"C looks like the right site, but two attackers had already moved around inside it before the third came from the garage, so the moment may be several seconds late.",Three attackers converge on C despite one attacker remaining near B.
+19,A,11.78,right,right,yes,"Four attackers rushed up the long corridor to A, with one already across the site and one at its entrance.",Three attackers enter A across multiple approaches.
+20,A,62.77,unsure,unsure,no,"Three attackers are stacked at the very edge of the A circle with no movement trails, so they may be waiting in the corridor rather than arriving.","The attackers cluster at A’s eastern boundary, but their short trails do not settle whether they push in."
