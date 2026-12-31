@@ -244,6 +244,7 @@ export default function App() {
     const e = createScene(canvasEl.current, {
       floor: haven.floor,
       callouts: haven.callouts,
+      sites: pooled.sites,
       reduced,
       dark,
       els: { clock: clockEl.current, pct: pctEl.current },

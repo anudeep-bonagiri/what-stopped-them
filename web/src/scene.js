@@ -53,7 +53,7 @@ export function makeRound(r) {
   return { p, cum, total: cum[cum.length - 1] || 1e-6, o: r.o, w: r.w, t: r.t };
 }
 
-export function createScene(canvas, { floor, callouts, reduced, dark, els, onPoured, onLand }) {
+export function createScene(canvas, { floor, callouts, sites, reduced, dark, els, onPoured, onLand }) {
   const theme = THEMES[dark ? "dark" : "light"];
   const ctx = canvas.getContext("2d");
   const floorPath = new Path2D(floor);
@@ -184,7 +184,11 @@ export function createScene(canvas, { floor, callouts, reduced, dark, els, onPou
     nctx.textAlign = "center";
     nctx.textBaseline = "middle";
     try { nctx.letterSpacing = "0.06em"; } catch { /* older browsers draw it tighter */ }
-    const boxes = [];
+    // the site squares are buttons over the canvas: 40 px on a phone, 44 on a laptop (.site in app.css)
+    const sq = view.wide ? 22 : 20;
+    const squares = Object.values(sites).map(([u, v]) => ({ x: X(u), y: Y(v), half: sq, tall: sq }));
+    const boxes = [...squares];
+    const hits = (b, x, y, half) => Math.abs(b.x - x) < b.half + half + 2 && Math.abs(b.y - y) < b.tall + 10;
     const list = callouts
       .filter((c) => !/ Site$/.test(c.name)) // the site squares carry these
       .map((c) => ({ c, live: touched.get(c.name) || 0, ghost: ghosts.some((g) => near(g.line, c.at, 0.06)) }))
@@ -193,11 +197,15 @@ export function createScene(canvas, { floor, callouts, reduced, dark, els, onPou
     for (const { c, live } of list) {
       const text = c.name.toUpperCase();
       const half = nctx.measureText(text).width / 2 + 5;
-      const x = clamp(X(c.at[0]), half + 4, W - half - 4);
+      const inside = (x) => clamp(x, half + 4, W - half - 4);
+      let x = inside(X(c.at[0]));
+      // a name that would touch a site square slides sideways, just clear of it
+      const by = squares.find((b) => hits(b, x, Y(c.at[1]), half));
+      if (by) x = inside(by.x + (x < by.x ? -1 : 1) * (by.half + half + 3));
       // a name that would sit on another moves just above or below before it is dropped, so a phone keeps the laptop's set
-      const y = [0, -19, 19].map((d) => Y(c.at[1]) + d).find((yy) => yy >= 60 && yy <= H - 12 && !boxes.some((b) => Math.abs(b.x - x) < b.half + half + 2 && Math.abs(b.y - yy) < 18));
+      const y = [0, -19, 19].map((d) => Y(c.at[1]) + d).find((yy) => yy >= 60 && yy <= H - 12 && !boxes.some((b) => hits(b, x, yy, half)));
       if (y === undefined) continue;
-      boxes.push({ x, y, half });
+      boxes.push({ x, y, half, tall: 8 });
       nctx.fillStyle = INK;
       nctx.fillRect(Math.round(x - half), Math.round(y - 8), Math.round(half * 2), 16);
       nctx.fillStyle = live >= 0.12 ? WHITE : GREY;
