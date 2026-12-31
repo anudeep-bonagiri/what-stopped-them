@@ -66,7 +66,7 @@ export function createScene(canvas, { floor, callouts, reduced, dark, els, onPou
   let view = { s: 1, ox: 0, oy: 0, cut: null };
   let binsRect = null, spikeRect = null;
   let sets = { without: [], with: [] };
-  let glow = false; // yellow only under a response that passed the fair test
+  let glow = false; // the faint rounds of all teams go yellow only under a response that passed the fair test
   let worse = false;
   let mode = "without";
   let showing = "without"; // the set on screen; lags mode by the pull-back
@@ -115,7 +115,8 @@ export function createScene(canvas, { floor, callouts, reduced, dark, els, onPou
   }
 
   const stopped = (r) => glow && showing === "with" && r.o === "held";
-  const colour = (r) => (stopped(r) ? YELLOW : theme.line); // on the floor
+  // on the floor. A picked team's own round that the defence held is yellow at all times, as the map key says.
+  const colour = (r) => (stopped(r) || (r.own && r.o === "held") ? YELLOW : theme.line);
   const tickColour = (r) => (stopped(r) ? YELLOW : WHITE); // in the bins, on the page
 
   function strokeRound(g, r, frac, width, alpha) {
@@ -345,9 +346,11 @@ export function createScene(canvas, { floor, callouts, reduced, dark, els, onPou
 
     // the team's own rounds, thick, over the faint pool
     if (team) {
-      for (const r of team) {
-        const endPt = strokeRound(ctx, { ...r, o: r.o }, 1, 2.6, 0.95);
-        if (endPt) mark(ctx, r, X(endPt[0]), Y(endPt[1]), markSize() * 1.5);
+      // held rounds go on last, so a yellow line is never hidden under a white one
+      for (const r of [...team].sort((x, y) => (x.o === "held") - (y.o === "held"))) {
+        const own = { ...r, own: true };
+        const endPt = strokeRound(ctx, own, 1, 2.6, 0.95);
+        if (endPt) mark(ctx, own, X(endPt[0]), Y(endPt[1]), markSize() * 1.5);
       }
     }
     drawSpike(now);

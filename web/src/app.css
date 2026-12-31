@@ -91,6 +91,7 @@ button, select { font: inherit; color: inherit; }
 .k { display: inline-block; vertical-align: middle; margin: 0 4px 0 6px; background: var(--text); }
 .k.thin { width: 16px; height: 1px; }
 .k.thick { width: 16px; height: 4px; }
+.scene .mapkey .k.held { background: #FFE234; box-shadow: 0 0 0 3px #0C1520; margin: 0 8px 0 10px; }
 .k.sq { width: 7px; height: 7px; }
 .k.bar { width: 12px; height: 3px; }
 .k.dot { width: 16px; height: 0; background: none; border-top: 2px dotted var(--text); }

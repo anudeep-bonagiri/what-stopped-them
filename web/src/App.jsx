@@ -373,7 +373,8 @@ export default function App() {
   const shownKeys = paid || touched && keys.length === 1 ? keys : keys.slice(0, 1);
   // Counted from the points handed to the canvas: the team's rounds and the faint rounds under them.
   const offmap = [...(teamRounds || []), ...drawn].reduce((n, r) => n + r.p.filter((x) => !onImage(x)).length, 0);
-  const hooks = teamRounds ? { "data-team-rounds": teamRounds.length, "data-offmap": offmap, "data-left-out": teamPick.leftOut } : {};
+  const teamHeld = teamRounds ? teamRounds.filter((r) => r.o === "held").length : 0;
+  const hooks = teamRounds ? { "data-team-rounds": teamRounds.length, "data-team-held": teamHeld, "data-offmap": offmap, "data-left-out": teamPick.leftOut } : {};
   const openPlan = () => {
     setPlanOpen(true);
     setTouched(true);
@@ -475,6 +476,7 @@ export default function App() {
               <span className="lt">Black is floor, blue is wall.</span><span className="dk">Blue is floor, black is wall.</span>{" "}
               <i className="k thin" />{teamRounds ? "one fair round from all teams" : real ? <>one round<span className="d">, the centre of its attackers</span></> : "one counted round, not its real path"}{" "}
               <i className="k thick" />{teamRounds ? `one ${t.name} round` : "average route"}{" "}
+              {teamHeld > 0 && <><i className="k thick held" />a {t.name} round the defence held{" "}</>}
               <i className="k sq" />Spike planted{" "}
               <i className="k bar" />no plant{" "}
               <i className="k dot" />another site.{" "}
@@ -575,7 +577,11 @@ export default function App() {
             {teamRounds && (
               <p className="legend">
                 <b>Thick: {teamRounds.length} {t.name} rounds</b> on this push{down ? ` with ${name} cast` : ""}. A square is a plant, a bar is no
-                plant, yellow is a round the defence held. <b>Faint: the fair rounds from all teams</b> on the same push.
+                plant.{" "}
+                {teamHeld > 0
+                  ? `Yellow: the ${teamHeld} of them the defence held: no plant, and the attackers lost the round.`
+                  : "None of them is a round the defence held, so none is yellow."}{" "}
+                <b>Faint: the fair rounds from all teams</b> on the same push.
                 {teamPick.leftOut > 0 && ` ${teamPick.leftOut} ${teamPick.leftOut === 1 ? "point" : "points"} outside the map image ${teamPick.leftOut === 1 ? "is" : "are"} left out${teamPick.cut ? `, and ${teamPick.cut} ${teamPick.cut === 1 ? "round" : "rounds"} with them` : ""}.`}
               </p>
             )}
@@ -632,8 +638,8 @@ export default function App() {
               <p className="small">
                 On the map each line is the centre of the living attackers, one point per 5 seconds, until 30 seconds after
                 they reach the site, so a line can cut a corner the players walked around. A square is a plant on this
-                site. A bar is no plant. Yellow marks a round the defence held, under a response that passed the fair
-                test. The smoke is never drawn at a spot, because the data does not prove where it landed. The large
+                site. A bar is no plant. Yellow marks a round the defence held. The picked team's held rounds are always yellow. The
+                faint rounds of all teams turn yellow only while a response that passed the fair test is held. The smoke is never drawn at a spot, because the data does not prove where it landed. The large
                 figure is the plain share of rounds the attackers won. The verdict uses the matched gap, so the two can
                 differ by a few points. The clock shows the second each push arrived.
               </p>
