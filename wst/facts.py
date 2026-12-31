@@ -66,14 +66,14 @@ def short(c):
 
 
 def push_rule(rows):
-    """Rounds a person marked right or wrong by eye. Only marks on rounds that exist in rounds.json count."""
+    """Rounds two AI models marked right or wrong by eye (docs/PUSH_READ.md); right only when both said so. Only marks on rounds that exist in rounds.json count."""
     if not PUSHCHECK.exists():
         return {"checked": 0, "right": 0}, "not checked yet: docs/pushcheck.json is missing. Run `make pushcheck` and mark the 20 drawings."
     index = {(str(r["series"]), str(r["game"]), str(r["round"])) for r in rows}
     marks = [t for t in json.loads(PUSHCHECK.read_text())
              if (str(t.get("series")), str(t.get("game")), str(t.get("round"))) in index and isinstance(t.get("right"), bool)]
     right = sum(t["right"] for t in marks)
-    note = f"a person marked {len(marks)} drawn rounds by eye, the rule was right on {right}"
+    note = f"two AI models, not a person, marked {len(marks)} drawn rounds by eye, both called the rule right on {right}"
     if len(marks) < 20:
         note = f"not checked yet: only {len(marks)} of 20 rounds are marked in docs/pushcheck.json"
     return {"checked": len(marks), "right": right}, note

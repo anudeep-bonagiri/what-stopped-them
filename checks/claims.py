@@ -7,11 +7,11 @@ docs/facts.json must hold:
   simple: {flagged}   responses the first screen's comparison calls a real plant gap (same attacker buy, no matching), tune fold
   fair: {flagged, replicated}   of those, how many pass the fair test on tune, and how many also hold on holdout
   impact: {before_wrong, of}    before_wrong = simple.flagged - fair.replicated, of = simple.flagged
-  push_rule: {checked, right}   from docs/pushcheck.json, 20 or more rounds marked by a person
+  push_rule: {checked, right}   from docs/pushcheck.json, 20 or more rounds. The owner decided on 2026-12-31 that two AI models may mark them, so the README has to say no person did
   test_size: one sentence saying how small the holdout is
 sql/headline.sql (the DataGrip file) must return n_resp and n_none for the headline on holdout from a table `rounds`.
 Every number of 3 or more digits in README.md must appear in docs/facts.json.
-Run: .venv/bin/python checks/numbers.py
+Run: .venv/bin/python checks/claims.py
 """
 import json
 import re
@@ -89,7 +89,7 @@ if tuple(got[:2]) != (hw[0], hw[1]):
 
 tally_path = fm.ROOT / "docs" / "pushcheck.json"
 if not tally_path.exists():
-    fail("docs/pushcheck.json: 20 rounds the owner marked right or wrong by eye", "no such file")
+    fail("docs/pushcheck.json: 20 rounds marked right or wrong by eye", "no such file")
 tally = json.loads(tally_path.read_text())
 index = {(str(r["series"]), str(r["game"]), str(r["round"])): r for r in rows}
 real = [t for t in tally if (str(t["series"]), str(t["game"]), str(t["round"])) in index and isinstance(t.get("right"), bool)]
@@ -98,6 +98,10 @@ if len(real) < 20 or facts["push_rule"] != {"checked": len(real), "right": right
     fail(f"20 or more marked real rounds and push_rule = checked {len(real)}, right {right}", facts["push_rule"])
 if not re.search(r"\d", str(facts["test_size"])):
     fail("test_size to say how many holdout rounds there are", facts["test_size"])
+
+told = (fm.ROOT / "README.md").read_text()
+if f"{right} of {len(real)} rounds were right to both readers" not in told or "two AI models from different companies, not a person" not in told or "pass mark" not in told:
+    fail("the README to say how many both readers called right, that no person read them, and the pass mark", "missing")
 
 dump = json.dumps(facts)
 readme = re.sub(r"\d{4}-\d{2}-\d{2}|\b20\d\d\b", "", (fm.ROOT / "README.md").read_text())

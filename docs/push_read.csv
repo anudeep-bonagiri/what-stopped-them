@@ -1,0 +1,21 @@
+round,site,reader_a,reader_b,both_right,why_a,why_b
+1,A,right,right,yes,"Attackers reach A in a group, one already on site, others following; spike later planted there.","Three attackers are inside A’s circle, with one on site and others arriving from the east."
+2,A,right,wrong,no,"Four attackers file into A together, three inside the circle; spike later goes down there.","The three counted attackers are still at A’s outer approach, before a group push reaches the site."
+3,A,right,wrong,no,Three push into A together against a defender; later C plant suggests a rotation afterwards.,The attackers are moving through the corridor beside A; the picture does not show a group push onto A.
+4,B,unsure,right,no,"Group is only at the circle's edge outside B, very early; entry onto site not shown.","The attackers converge at B’s east entrance, with three inside its circle as the group arrives."
+5,B,wrong,right,no,"Group is mostly in mid outside B, not on site; spike later goes to A. Looks like mid control.",Four attackers are converging on B from the east and north.
+6,B,wrong,right,no,"Three attackers sit in mid courtyard short of B; others are spread out, and the plant is at C.","Three attackers are grouped at B’s eastern entrance, arriving from the east."
+7,C,right,right,yes,"Four attackers move together from the lobby into C, and the spike is planted there.",Four attackers arrive together at C’s eastern entrance.
+8,C,right,wrong,no,"Attackers converge on C from two entrances at once, and the spike is later planted there.","The attackers are split between B and separate approaches to C, with no group arrival yet."
+9,C,right,right,yes,"Group moved from C's entrance onto site, one already deep; spike later planted at C.","Three attackers are at C, one is deep in the site, and the spike is planted there later."
+10,A,right,right,yes,"Three attackers reach A from different sides, no earlier site hit, spike later planted there.","Three attackers have reached B from the right, and the spike is planted there later."
+11,A,unsure,wrong,no,"Three barely moved, clustered at circle's edge in A's side entrance; actual site hit may come later.",The three attackers are still clustered at B’s entrance; the picture shows no group arrival on site yet.
+12,A,right,right,yes,"Three reach A together-ish, one deep and two at side entrance; spike later planted there.","One attacker is deep in B while two more enter together, and the spike is planted there later."
+13,B,right,right,yes,"Attackers came through mid into B together, three inside the circle, and the spike went down there.","Three attackers are converging on B, and the spike is planted there later."
+14,B,right,right,yes,"Group arriving from the east is just entering B's approach, and the spike was later planted at B.","The group has reached B from the east, with a later B plant."
+15,B,right,right,yes,"Four attackers bunched at B's entrance, having just moved in from the east; no sign of an earlier hit.",Four attackers have reached B together from the east.
+16,C,right,right,yes,"Attackers moved as a group along the eastern approach into C, and the spike was planted there.","The attackers are arriving together at C from the east, with a later C plant."
+17,C,right,right,yes,Trails show attackers moving from the eastern approach into C together; spike later planted there.,"The attackers converge on C, and the spike goes down there later."
+18,C,right,right,yes,Three attackers converge on C from two routes; only a lone attacker reached B.,"Three attackers move into C together, with the spike planted there later."
+19,A,right,right,yes,Group moves from the eastern staging area onto A from several entrances; spike planted there.,The attackers converge on A from the east and enter the site as a group.
+20,A,unsure,wrong,no,"Attackers sit at A's entrance edge with no trails, so arrival timing is unclear despite the later plant.","The attackers are stalled at A’s eastern entrance, with no recent approach shown."

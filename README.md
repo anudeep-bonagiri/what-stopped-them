@@ -32,7 +32,7 @@ The built page is in `web/dist`. Run `npm --prefix web run preview` to open it. 
 - `make test` runs 26 tests on the push rules, the fair test, the facts script and the SQL recount.
 - `sh scripts/facts.sh` prints every number on this page from the build output and writes `docs/facts.json`. See "The numbers" below.
 - `sql/headline.sql` recounts the headline in SQL. Open it in DataGrip on a DuckDB data source.
-- `make pushcheck` draws 20 real rounds so a person can mark the push rule right or wrong by eye.
+- `make pushcheck` draws 20 real rounds so the push rule can be marked right or wrong by eye.
 - `.venv/bin/python checks/core.py` recounts every fair comparison with a second copy of the maths and replays three series from the data.
 - `cd web && npm install && npm run dev` opens the one screen. Hold the big ability key (or press its letter) to swap the rounds with no defender ability for the rounds where a defender cast it. Then pick the opponent and one of its most common pushes (a site plus a time group).
 - The map draws that team's rounds thick, over the faint fair rounds from all teams on the same push. This needs the match data on the same machine. Without it the page says the round paths are not connected.
@@ -66,9 +66,9 @@ Run `sh scripts/facts.sh` after `make build`. Last run 2026-12-25, Haven only.
 - The simple table (plant rate, same attacker buy, nothing else matched) calls 16 plant gaps real on the older rounds. 11 of those pass the fair test on the older rounds. 2 get the same verdict on the newest rounds.
 - So 14 of 16 simple calls are not supported. 5 fail the fair test on the older rounds, 8 have too few new rounds to tell, and 1 gets a different verdict on the new rounds.
 - The 2 that held both times are Omen smoke (Dark Cover) on late A pushes and on middle C pushes. Both are "only cut plants": fewer plants, no clear change in who won the round. No response is confirmed to cut attacker round wins on the newest rounds. Each call is listed under `calls` in `docs/facts.json`.
-- Push rule checked by eye: not done yet. `make pushcheck` draws the 20 rounds. Until a person marks them, no accuracy number is claimed.
+- Push rule checked by eye: 12 of 20 rounds were right to both readers. That is under the pass mark of 16 we set before looking. The readers were two AI models from different companies, not a person ([the plan](docs/PUSH_READ.md), [every answer](docs/push_read.csv)). Where they said wrong, the usual reason was that the rule fires too early, when three attackers reach the edge of the 22 m circle and are not on the site yet. So read "a push arrives" as "a push reaches the approach".
 - The held-out test is small: one map, 1,010 fair rounds. Most calls that fail there fail for too few rounds.
-- `sql/headline.sql` picks the same headline and returns the same counts, 15 and 53, from a different engine (DuckDB). `checks/numbers.py` compares the two.
+- `sql/headline.sql` picks the same headline and returns the same counts, 15 and 53, from a different engine (DuckDB). `checks/claims.py` compares the two.
 
 ## What it does not do
 
