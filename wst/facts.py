@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 POOLED = ROOT / "web" / "public" / "pooled.json"
 ROUNDS = ROOT / "web" / "public" / "local" / "rounds.json"
 PATHS = ROOT / "web" / "public" / "local" / "paths.json"
+SCENE = ROOT / "web" / "public" / "scene.json"
 PUSHCHECK = ROOT / "docs" / "pushcheck.json"
 OUT = ROOT / "docs" / "facts.json"
 PASSES = ("held up", "only cut plants")
@@ -63,6 +64,67 @@ def fold_tables(rows, fold):
 
 def short(c):
     return {k: c[k] for k in ("n_resp", "n_none", "win_gap", "win_range", "plant_gap", "plant_range", "verdict")}
+
+
+def share(a, n):
+    """Whole percent, rounded the way the page rounds it (halves go up)."""
+    return math.floor(100 * a / n + 0.5) if n else 0
+
+
+def tally(rs):
+    """Plain counts for one side of a comparison, as the page's first screen shows them."""
+    c = collections.Counter(r["outcome"] for r in rs)
+    won = sum(bool(r["attackers_won"]) for r in rs)
+    return {"n": len(rs), "attackers_won": won, "attackers_won_pct": share(won, len(rs)),
+            "planted": c["planted"], "held": c["held"], "wiped": c["wiped"], "turned_back": c["turned_back"]}
+
+
+def page(rows):
+    """The numbers the page leads with, recounted from the rounds: how many answers were tried, how many had enough
+    rounds, the verdict counts, and the rows that held up with the plain share of rounds the attackers won
+    with and without the response. The page reads these from pooled.json and scene.json. main() stops if they differ."""
+    table = fair.table(rows)
+    judged = [f for f in table if f["verdict"] != "too few rounds"]
+    by_push = collections.defaultdict(list)
+    for r in rows:
+        if fair.is_fair(r):
+            by_push[(r["site"], r["group"])].append(r)
+    counts = {}
+    for f in judged:
+        w, wo = fair.sides(by_push[(f["site"], f["group"])], f["response"])
+        counts[f"{f['site']}|{f['group']}|{f['response']}"] = {"with": tally(w), "without": tally(wo)}
+    held = sorted((f for f in judged if f["verdict"] == "held up"), key=lambda f: -f["n_resp"])  # the page's order
+    held_rows = [{"site": f["site"], "group": f["group"], "response": f["response"], "win_gap": f["win_gap"],
+                  "win_range": f["win_range"], **counts[f"{f['site']}|{f['group']}|{f['response']}"]} for f in held]
+    verdicts = collections.Counter(f["verdict"] for f in table)
+    out = {
+        "answers_tried": len(table), "with_enough_rounds": len(judged), "too_few_rounds": len(table) - len(judged),
+        "verdicts": {v: verdicts[v] for v in ("held up", "only cut plants", "went worse", "no clear effect", "too few rounds")},
+        "pass_by_luck_about": math.floor(len(judged) * 0.025 + 0.5),
+        "first_date": min(r["date"] for r in rows) if rows else None, "last_date": max(r["date"] for r in rows) if rows else None,
+        "held_up": held_rows,
+        "opens_on": held_rows[0] if held_rows else None,
+    }
+    return out, table, counts
+
+
+def page_agrees(table, counts, pooled):
+    """Compare the recount with the two files the page reads. Returns a list of differences, empty when they agree."""
+    bad = []
+    if table != pooled["fair"]:
+        bad.append(f"the fair table recounted from rounds.json ({len(table)} rows) is not the one in pooled.json ({len(pooled['fair'])} rows)")
+    if not SCENE.exists():
+        return bad + ["web/public/scene.json is missing"]
+    scene = json.loads(SCENE.read_text())["responses"]
+    if set(scene) != set(counts):
+        bad.append(f"scene.json has {len(scene)} responses, the recount has {len(counts)}")
+    for key, sides in counts.items():
+        for side, c in sides.items():
+            got = scene.get(key, {}).get(side, {})
+            for k in ("n", "attackers_won", "planted", "held", "wiped", "turned_back"):
+                if got.get(k) != c[k]:
+                    bad.append(f"{key} {side} {k}: scene.json says {got.get(k)}, the rounds say {c[k]}")
+    return bad
 
 
 def push_rule(rows):
@@ -124,6 +186,14 @@ def main():
     on_new = collections.Counter("passed" if c["fair_holdout"] in PASSES else "too_few" if c["fair_holdout"] == "too few rounds" else "failed"
                                  for c in calls)
 
+    failed_how = collections.Counter(c["fair_holdout"] for c in calls if c["fair_holdout"] not in PASSES + ("too few rounds",))
+
+    on_page, table, counts = page(rows)
+    bad = page_agrees(table, counts, pooled)
+    if bad:
+        sys.exit("The page's files do not match a recount from the rounds, so no facts were written:\n  " + "\n  ".join(bad[:10]))
+    on_page["files_checked"] = f"pooled.json fair table ({len(table)} rows) and scene.json ({len(counts)} responses, both sides) equal the recount"
+
     checked, check_note = push_rule(rows)
     facts = {
         "map": pooled["map"], "built": pooled["built"],
@@ -140,7 +210,9 @@ def main():
         "simple": {"flagged": len(flagged), "compared": sum(min(s["n_resp"], s["n_none"]) >= fair.MIN_ROUNDS for s in simple_tune.values())},
         "fair": {"flagged": len(passed), "replicated": len(replicated)},
         "impact": {"before_wrong": len(flagged) - len(replicated), "of": len(flagged), "why": dict(lost),
-                   "on_new_rounds": {k: on_new[k] for k in ("failed", "passed", "too_few")}},
+                   "on_new_rounds": {k: on_new[k] for k in ("failed", "passed", "too_few")},
+                   "failed_on_new_rounds_how": {"went worse": failed_how["went worse"], "no clear effect": failed_how["no clear effect"]}},
+        "page": on_page,
         "calls": calls,
         "push_rule": checked, "push_rule_note": check_note,
         "test_size": (f"The held-out test is small: {len(holdout)} pushes on or after {pooled['rules']['holdout_from']}, "
@@ -154,9 +226,36 @@ def main():
     return facts
 
 
+def say_page(f):
+    """The page's own numbers: its headline, the rows under it and the counts beside the map when it opens."""
+    p = f["page"]
+    v = p["verdicts"]
+    lines = [
+        "The page, on all rounds (it does not use the split into older and newest):",
+        f"  {p['answers_tried']} answers tried, {p['with_enough_rounds']} with {fair.MIN_ROUNDS} matched rounds on each side, {p['too_few_rounds']} with too few.",
+        f"  Of the {p['with_enough_rounds']}: {v['held up']} held up, {v['only cut plants']} only cut plants, {v['went worse']} went worse, "
+        f"{v['no clear effect']} no clear effect. Luck alone would pass about {p['pass_by_luck_about']}.",
+        f"  Matches from {p['first_date']} to {p['last_date']}. A full buy is a team loadout of {f['full_buy_loadout']} or more.",
+        "  The rows that held up, most rounds first. Shares are plain shares of rounds the attackers won, the gap is the matched one:",
+    ]
+    for r in p["held_up"]:
+        w, wo = r["with"], r["without"]
+        lines.append(f"    {r['response']} on {r['site']} {r['group']}: without it {wo['attackers_won_pct']}% ({wo['attackers_won']} of {wo['n']}), "
+                     f"with it {w['attackers_won_pct']}% ({w['attackers_won']} of {w['n']}), "
+                     f"gap {r['win_gap']:+.1f} points ({r['win_range'][0]:+.1f} to {r['win_range'][1]:+.1f}).")
+    o = p["opens_on"]
+    if o:
+        for side, words in (("without", "no defender ability"), ("with", "with it")):
+            c = o[side]
+            lines.append(f"  Opens on {o['response']}, {o['site']} {o['group']}, {words}: {c['n']} rounds, attackers won {c['attackers_won']}. "
+                         f"{c['planted']} planted, {c['held']} defence held, {c['wiped']} wiped, {c['turned_back']} turned back.")
+    lines.append(f"  Checked against the page's files: {p['files_checked']}.")
+    return lines
+
+
 def say(f):
     h, t, o = f["headline"], f["headline"]["tune"], f["headline"]["holdout"]
-    lines = [
+    lines = say_page(f) + [
         f"Map {f['map']}, built {f['built']}: {f['games']} games, {f['rounds']} rounds, {f['rounds_with_push']} with a push, {f['fair_rounds']} fair rounds.",
         f"No plant in {f['no_plant_rounds']} rounds, and in {f['wiped_rounds']} of those the attackers won anyway. {f['turned_back_rounds']} pushes turned back.",
         f"Older rounds: {f['tune_rounds']} pushes ({f['fair_tune_rounds']} fair). Held out from {f['holdout_from']}: {f['holdout_rounds']} pushes ({f['fair_holdout_rounds']} fair).",
@@ -174,7 +273,8 @@ def say(f):
     lines += [
         f"The simple table (same attacker buy, no matching) calls {f['simple']['flagged']} plant gaps real on older rounds, out of {f['simple']['compared']} it could compare.",
         f"  {f['fair']['flagged']} of them pass the fair test on older rounds, and {f['fair']['replicated']} get the same verdict on the newest rounds.",
-        f"  On the newest rounds alone, of those {i['of']} simple calls: {i['on_new_rounds']['failed']} fail the fair test, "
+        f"  On the newest rounds alone, of those {i['of']} simple calls: {i['on_new_rounds']['failed']} do not pass the fair test "
+        f"({i['failed_on_new_rounds_how']['went worse']} went worse, {i['failed_on_new_rounds_how']['no clear effect']} no clear effect, which is unproven and not shown wrong), "
         f"{i['on_new_rounds']['passed']} pass it and {i['on_new_rounds']['too_few']} have too few rounds to tell.",
         f"  {i['before_wrong']} of {i['of']} did not hold both times (" + (", ".join(f"{n} {why}" for why, n in i["why"].items()) or "none")
         + "). Most of that is small sample, not proof the call is wrong.",

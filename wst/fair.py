@@ -51,6 +51,19 @@ def compare(rows, response):
     return out
 
 
+def sides(rows, response):
+    """The rounds behind one comparison: (with the response, with no response), fair rounds of one push,
+    only from layers of living player counts that have both kinds. Their lengths are compare()'s n_resp and n_none."""
+    layers = collections.defaultdict(lambda: {"with": [], "without": []})
+    for row in rows:
+        if response in row["responses"]:
+            layers[(row["att_alive"], row["def_alive"])]["with"].append(row)
+        elif row["responses"] == ["none"]:
+            layers[(row["att_alive"], row["def_alive"])]["without"].append(row)
+    usable = [l for l in layers.values() if l["with"] and l["without"]]
+    return [r for l in usable for r in l["with"]], [r for l in usable for r in l["without"]]
+
+
 def verdict(c):
     """held up: attackers won the round less often and the whole range is below zero.
     only cut plants: fewer plants for sure, but the round win range still crosses zero."""

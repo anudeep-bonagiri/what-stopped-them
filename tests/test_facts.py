@@ -111,3 +111,40 @@ def test_pushcheck_draws_nothing_from_after_the_arrival():
     import inspect
     source = inspect.getsource(pushcheck.draw)
     assert 'rnd.get("plant")' not in source and "outcome" not in source
+
+
+def test_page_numbers_are_plain_counts_of_the_matched_rounds():
+    rows = made_rows()
+    on_page, table, counts = facts.page(rows)
+    smoke = [r for r in rows if r["responses"] == ["smoke"]]
+    none = [r for r in rows if r["responses"] == ["none"]]
+    top = on_page["opens_on"]
+    assert (top["site"], top["group"], top["response"]) == ("A", "mid", "smoke")
+    assert top["with"]["n"] == len(smoke) == 180 and top["without"]["n"] == len(none) == 180
+    assert top["with"]["attackers_won"] == sum(r["attackers_won"] for r in smoke)
+    assert top["without"]["planted"] == sum(r["outcome"] == "planted" for r in none)
+    assert on_page["answers_tried"] == len(table) == 2 and on_page["verdicts"]["held up"] == 1
+    assert on_page["with_enough_rounds"] + on_page["too_few_rounds"] == on_page["answers_tried"]
+
+
+def test_page_leaves_out_layers_with_only_one_kind_of_round():
+    rows = made_rows() + [row(9000 + i, "tune", "smoke", True, True, alive=(3, 2)) for i in range(7)]
+    on_page, _, _ = facts.page(rows)
+    assert on_page["opens_on"]["with"]["n"] == 180  # nothing to compare the 3 against 2 rounds with
+
+
+def test_share_rounds_halves_up_like_the_page():
+    assert facts.share(1, 8) == 13 and facts.share(119, 199) == 60 and facts.share(0, 0) == 0
+
+
+def test_page_agrees_names_a_count_that_differs(tmp_path, monkeypatch):
+    rows = made_rows()
+    _, table, counts = facts.page(rows)
+    scene = json.loads(json.dumps({"responses": counts}))
+    monkeypatch.setattr(facts, "SCENE", tmp_path / "scene.json")
+    facts.SCENE.write_text(json.dumps(scene))
+    assert facts.page_agrees(table, counts, {"fair": table}) == []
+    scene["responses"]["A|mid|smoke"]["without"]["attackers_won"] += 1
+    facts.SCENE.write_text(json.dumps(scene))
+    bad = facts.page_agrees(table, counts, {"fair": table[:1]})
+    assert len(bad) == 2 and "A|mid|smoke without attackers_won" in bad[1]
