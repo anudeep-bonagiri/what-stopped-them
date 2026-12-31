@@ -27,9 +27,9 @@ The built page is in `web/dist`. Run `npm --prefix web run preview` to open it. 
 ## What runs today
 
 - `make spike` reads one real series and checks the data: positions, ability casts, round winners and the minimap transform. Each passing run is logged in [docs/PROOF.md](docs/PROOF.md).
-- `make build` finds pushes on Haven in every valid game and writes pooled counts to `web/public/pooled.json`. The last run read 396 games and 8,137 rounds and found a push in 6,788 of them (2026-12-25). It takes about 90 seconds.
+- `make build` finds pushes on Haven in every valid game and writes pooled counts to `web/public/pooled.json`. The last run read 396 games and 8,137 rounds and found a push in 6,788 of them (2026-12-31). It takes about a minute. If any match file cannot be read it stops with one line and leaves the old counts alone.
 - The same command prints the fair test: each defender response against no response, with the gap in attacker round wins and in plants, a 95% range and a verdict. The last run used 3,243 fair rounds and gave 4 responses that held up, 13 that only cut plants, 1 that went worse and 14 with no clear effect. 379 more had too few rounds to tell.
-- `make test` runs 26 tests on the push rules, the fair test, the facts script and the SQL recount.
+- `make test` runs 29 tests on the push rules, the fair test, the facts script and the SQL recount.
 - `sh scripts/facts.sh` prints every number on this page from the build output and writes `docs/facts.json`. See "The numbers" below.
 - `sql/headline.sql` recounts the headline in SQL. Open it in DataGrip on a DuckDB data source.
 - `make pushcheck` draws 20 real rounds so the push rule can be marked right or wrong by eye.
@@ -38,6 +38,7 @@ The built page is in `web/dist`. Run `npm --prefix web run preview` to open it. 
 - The map draws that team's rounds thick, over the faint fair rounds from all teams on the same push. This needs the match data on the same machine. Without it the page says the round paths are not connected.
 - The table names each response in full, for example "Omen smoke (Dark Cover)", with the fair test gaps, the range and a verdict. Rows with no clear effect are greyed out. Responses with too few rounds are behind a tick box, with their round counts and no gap.
 - One line says how the team differs from other teams in plants and round wins, on attacker full buys. Under 20 team rounds on the push it widens to the whole site, and under 20 there it says too few rounds to tell. On 2026-12-25, 866 of 1,082 team and push views said too few, and 17 of the other 216 showed a clear gap.
+- Another line says where the push went when it did not plant: how many of those rounds reached another site, which site, and how many planted there, next to the same count for every team. Under 20 such rounds it says too few rounds to tell.
 - "Open the one-page plan" shows the calls for that push with the round counts behind each, the other time groups on the same site, and the limits. It prints on one A4 page.
 
 ## The rules, in plain words
@@ -57,7 +58,7 @@ The built page is in `web/dist`. Run `npm --prefix web run preview` to open it. 
 
 ## The numbers
 
-Run `sh scripts/facts.sh` after `make build`. Last run 2026-12-25, Haven only.
+Run `sh scripts/facts.sh` after `make build`. Last run 2026-12-31, Haven only.
 
 - 396 games, 8,137 rounds, 6,788 with a push, 3,243 fair rounds.
 - Older rounds: 4,772 pushes, 2,233 of them fair. Held out, newest: 2,016 pushes, 1,010 of them fair.
