@@ -2,7 +2,7 @@
 
 For VALORANT and Game Changers coaches: pick the opponent's favourite push and see what real teams did just before it, and what happened next.
 
-Live page: https://anudeepb.tech/hackathon/cloud9
+Live page: not online yet. https://anudeepb.tech/hackathon/cloud9 returned 404 on 2026-12-31. Until it is up, run the page with the steps below.
 
 Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, on the official GRID match data. It is a student project, not made or endorsed by Cloud9, JetBrains, GRID or Riot Games.
 
@@ -80,8 +80,9 @@ Run `sh scripts/facts.sh` after `make build`. Last run 2026-12-25, Haven only.
 - Round paths draw only on a machine that holds the match data. The data is licensed and is not in this repo.
 - The team line uses a 99% range because it is made for every team and push. It is not matched for player counts. With 216 comparisons, about 4 can still pass by luck.
 - The calls in the plan come from every team's rounds, not only the opponent's. No team has enough rounds on one push and one response to judge alone.
-- 172 path points in the data sit outside the map image (136 rounds). The page leaves those points out and says how many. The cause in the position data is not found yet.
-- One map so far. The plan is printed, not saved. The live page shows pooled counts only, and its lines are drawn from those counts.
+- 172 path points in the data sit outside the map image (136 rounds). The page leaves those points out and says how many under the table for the team and push on screen. The cause in the position data is not found yet.
+- With a team picked, the map key names that team's rounds and the faint rounds from all teams. This only happens on a machine that holds the match data. Anywhere else no team's rounds are drawn and the page says "not connected".
+- One map so far. The plan is printed, not saved. A public copy of the page shows pooled counts only, and its lines are drawn from those counts.
 
 ## With the match data
 
