@@ -272,13 +272,16 @@ export default function App() {
 
   useEffect(() => { engine.current?.setMode(down ? "with" : "without"); }, [down, sets, dark]);
 
-  const teamRounds = useMemo(() => {
+  // The picked team's rounds on this push. Points outside the map image are left out and counted, never drawn.
+  const teamPick = useMemo(() => {
     if (!paths || !t || !key) return null;
-    return paths
-      .filter((p) => p.team === team && p.site === site && groupOf(p.bucket, groups) === group && (!down || p.responses.includes(active.response)))
+    const mine = paths.filter((p) => p.team === team && p.site === site && groupOf(p.bucket, groups) === group && (!down || p.responses.includes(active.response)));
+    const rounds = mine
       .map((p) => makeRound({ o: p.outcome, w: p.attackers_won, path: p.path.filter(onImage) }))
       .filter((r) => r.p.length > 1);
+    return { rounds, leftOut: mine.reduce((n, p) => n + p.path.filter((x) => !onImage(x)).length, 0), cut: mine.length - rounds.length };
   }, [paths, t, team, key, site, group, groups, down, active]);
+  const teamRounds = teamPick ? teamPick.rounds : null;
   useEffect(() => { engine.current?.setTeam(teamRounds); }, [teamRounds, ready, dark]);
 
   // Fit the map: all of Haven, the way the game shows it. A phone fits it to the width between the words and the counts.
@@ -368,7 +371,9 @@ export default function App() {
   const dates = counts?.dates;
   const name = active ? abilityName(active.response) : "";
   const shownKeys = paid || touched && keys.length === 1 ? keys : keys.slice(0, 1);
-  const hooks = teamRounds ? { "data-team-rounds": teamRounds.length, "data-offmap": 0 } : {};
+  // Counted from the points handed to the canvas: the team's rounds and the faint rounds under them.
+  const offmap = [...(teamRounds || []), ...drawn].reduce((n, r) => n + r.p.filter((x) => !onImage(x)).length, 0);
+  const hooks = teamRounds ? { "data-team-rounds": teamRounds.length, "data-offmap": offmap, "data-left-out": teamPick.leftOut } : {};
   const openPlan = () => {
     setPlanOpen(true);
     setTouched(true);
@@ -468,8 +473,8 @@ export default function App() {
             <div className="mapbox" ref={mapEl} />
             <p className="mapkey">
               <span className="lt">Black is floor, blue is wall.</span><span className="dk">Blue is floor, black is wall.</span>{" "}
-              <i className="k thin" />{real ? <>one round<span className="d">, the centre of its attackers</span></> : "one counted round, not its real path"}{" "}
-              <i className="k thick" />average route{" "}
+              <i className="k thin" />{teamRounds ? "one fair round from all teams" : real ? <>one round<span className="d">, the centre of its attackers</span></> : "one counted round, not its real path"}{" "}
+              <i className="k thick" />{teamRounds ? `one ${t.name} round` : "average route"}{" "}
               <i className="k sq" />Spike planted{" "}
               <i className="k bar" />no plant{" "}
               <i className="k dot" />another site.{" "}
@@ -571,6 +576,7 @@ export default function App() {
               <p className="legend">
                 <b>Thick: {teamRounds.length} {t.name} rounds</b> on this push{down ? ` with ${name} cast` : ""}. A square is a plant, a bar is no
                 plant, yellow is a round the defence held. <b>Faint: the fair rounds from all teams</b> on the same push.
+                {teamPick.leftOut > 0 && ` ${teamPick.leftOut} ${teamPick.leftOut === 1 ? "point" : "points"} outside the map image ${teamPick.leftOut === 1 ? "is" : "are"} left out${teamPick.cut ? `, and ${teamPick.cut} ${teamPick.cut === 1 ? "round" : "rounds"} with them` : ""}.`}
               </p>
             )}
             {t && lanes === null && (
