@@ -3,7 +3,7 @@ import { abilityName } from "./abilities.js";
 import haven from "./haven.json";
 import { BINS, binOf, createScene, makeRound } from "./scene.js";
 import { click, puff, wake } from "./sound.js";
-import { MIN_ROUNDS, fairRows, gapText, groupOf, groupWords, pct, signed, teamLine, teamPushes, toCells } from "./stats.js";
+import { MIN_ROUNDS, fairRows, gapText, groupOf, groupWords, pct, signed, teamLine, nextText, teamPushes, toCells, wentNext } from "./stats.js";
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const onImage = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
@@ -66,7 +66,7 @@ function lineText(l, name, site) {
     : `${name} does not clearly differ from other teams here. ${facts} Not matched for player counts.`;
 }
 
-function Plan({ pooled, t, push, rows, line }) {
+function Plan({ pooled, t, push, rows, line, next }) {
   const groups = pooled.rules.groups;
   const call = { "held up": "Use", "only cut plants": "Buys time only", "went worse": "Avoid" };
   const calls = rows.filter((f) => call[f.verdict]);
@@ -84,6 +84,7 @@ function Plan({ pooled, t, push, rows, line }) {
           : "No opponent picked, so this page has the calls from every team's rounds only."}
       </p>
       {t && <p><b>How they differ.</b> {line}</p>}
+      {next && <p><b>Their next move.</b> {next}</p>}
       <h3>What to cast in the {pooled.rules.response_window_s} seconds before they arrive</h3>
       {calls.length === 0 && <p>No response passed the fair test on this push. Nothing here is a call.</p>}
       <ul>
@@ -202,8 +203,10 @@ export default function App() {
       if (f.verdict !== "too few rounds") p.judged++;
       by.set(key, p);
     }
-    return [...by.values()].sort((a, b) => b.judged - a.judged || (a.key < b.key ? -1 : 1));
-  }, [pooled]);
+    // The push the page opens on comes first, so clearing the opponent and pressing the first push gives the opening view again.
+    const first = hero ? `${hero.site}|${hero.group}` : "";
+    return [...by.values()].sort((a, b) => (b.key === first) - (a.key === first) || b.judged - a.judged || (a.key < b.key ? -1 : 1));
+  }, [pooled, hero]);
   const known = allPushes.find((p) => p.key === pushKey);
   const key = known ? pushKey : hero ? `${hero.site}|${hero.group}` : "";
   const [site, group] = key.split("|");
@@ -216,6 +219,10 @@ export default function App() {
   }, [judged, hero, key, lead]);
   const active = keys.find((f) => f.response === response) || keys[0] || null;
   const line = useMemo(() => (pooled && t && push?.n ? teamLine(cells, team, push, groups) : null), [cells, team, t, push, pooled, groups]);
+  const nextLine = useMemo(() => {
+    if (!pooled?.next || !push || (t && !push.n)) return "";
+    return nextText(wentNext(pooled, cells, t ? team : "", push, groups), t?.name);
+  }, [pooled, cells, team, t, push, groups]);
   const wrongLink = pooled && ((q.get("team") && team === q.get("team") && !t) || (q.get("push") && pushKey === q.get("push") && !known));
 
   const down = (held || latched) && !!active;
@@ -289,6 +296,7 @@ export default function App() {
     const el = sceneEl.current;
     if (!el || !engine.current) return;
     const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return; // hidden while the plan prints
     const rel = (x) => { const b = x.getBoundingClientRect(); return { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height }; };
     const wide = r.width >= 900;
     const bounds = [0.03, 0.075, 0.975, 0.935];
@@ -353,7 +361,7 @@ export default function App() {
   if (!pooled) return <main className="wait"><h1>What Stopped Them</h1><p>Loading the round counts.</p></main>;
 
   const mapName = cap(pooled.map);
-  const pick = (id, k) => { setLead(""); setTeam(id); if (k) setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setTouched(true); };
+  const pick = (id, k) => { setLead(""); setTeam(id); setPushKey(k || ""); setResponse(""); setLatched(false); setPlanOpen(false); setTouched(true); };
   // One of the named answers under the headline: move the scene to its push and put its key first.
   const goAnswer = (f) => { setPushKey(`${f.site}|${f.group}`); setLead(f.response); setResponse(f.response); setLatched(false); setPlanOpen(false); setPaid(false); };
   const goPush = (k) => { setLead(""); setPushKey(k); setResponse(""); setLatched(false); setPlanOpen(false); setPaid(false); setTouched(true); };
@@ -438,8 +446,8 @@ export default function App() {
                 <p className="sub">
                   {!c
                     ? "The round counts for this scene are not loaded, so nothing is drawn."
-                    : <>For VALORANT coaches: pick the opponent's favourite push and see what stopped it.<span className="d"> An answer is one defender ability cast in the {pooled.rules.response_window_s} seconds before one attack on a bomb site.</span></>}
-                  {c && !real && <b> Lines drawn from counts. Round paths are not connected on this link.</b>}
+                    : <>For VALORANT coaches: <span className="p">see what stopped the opponent's favourite push.</span><span className="d">pick the opponent's favourite push and see what stopped it. An answer is one defender ability cast in the {pooled.rules.response_window_s} seconds before one attack on a bomb site.</span></>}
+                  {c && !real && <b> Lines drawn from counts.</b>}
                 </p>
               </div>
               {counts && four.length > 0 && (
@@ -489,8 +497,8 @@ export default function App() {
                 <span>
                   <strong>{down ? `With ${name.replace(/ \(.*/, "")}:` : "No defender ability:"}</strong> attackers won {wins} of {drawn.length} rounds.
                 </span>
+                <span className="spike" ref={spikeEl} />
               </p>
-              <div className="spike" ref={spikeEl} />
               <p className="ended">How those {drawn.length} rounds ended</p>
               <div className="groups">
                 <p>Attackers won <b>{wins}</b></p>
@@ -527,10 +535,10 @@ export default function App() {
                   onClick={(e) => { if (e.detail === 0) { setResponse(f.response); setTouched(true); setLatched(!(latched && active?.response === f.response)); } }}
                   onContextMenu={(e) => e.preventDefault()}
                 >
-                  <small>{paid ? VERDICT_WORDS[f.verdict][0] : <><span className="th">Press and hold to see</span><span className="kb">Hold {haven.keys[f.response]}, or press here</span></>}</small>
+                  <small>{paid ? VERDICT_WORDS[f.verdict][0] : <><span className="th">Press and hold</span><span className="kb">Hold {haven.keys[f.response]}, or press here</span></>}</small>
                   <b className="kb">{haven.keys[f.response] || "?"}</b>
                   <b className="th">{shortName(f.response)}</b>
-                  <span><span className="th">{paid ? abilityName(f.response).replace(/.*\((.*)\)/, "$1") : "the rounds where a defender cast it"}</span><span className="kb">{abilityName(f.response)}</span></span>
+                  <span><span className="th">{paid ? abilityName(f.response).replace(/.*\((.*)\)/, "$1") : "to compare"}</span><span className="kb">{abilityName(f.response)}</span></span>
                 </button>
               );
             })}
@@ -591,6 +599,7 @@ export default function App() {
                 machine that holds it. The counts are real.
               </p>
             )}
+            {nextLine && <p className="line" data-next>{nextLine}</p>}
             {judged.length === 0 && <p className="small">No response has {MIN_ROUNDS} matched rounds on both sides of this push. Too few rounds to tell.</p>}
             {shown.length > 0 && (
               <table>
@@ -659,7 +668,7 @@ export default function App() {
           </div>
         </section>
       )}
-      {planOpen && push && <Plan pooled={pooled} t={t} push={push} rows={rows} line={lineWords} />}
+      {planOpen && push && <Plan pooled={pooled} t={t} push={push} rows={rows} line={lineWords} next={nextLine} />}
     </main>
   );
 }

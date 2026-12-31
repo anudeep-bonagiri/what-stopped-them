@@ -85,6 +85,40 @@ export function teamLine(cells, team, push, groups) {
   };
 }
 
+// Where a push went when it did not plant: how many of those rounds reached another site, and which one.
+// Every buy counts, like the push list. With no team it is every team's rounds.
+export function wentNext(pooled, cells, team, push, groups) {
+  const count = (mine) => {
+    const o = { missed: 0, moved: 0, planted: 0, to: [] };
+    for (const c of cells)
+      if (c.response === "any" && c.site === push.site && groupOf(c.bucket, groups) === push.group && mine(c.team)) o.missed += c.n - c.planted;
+    const by = {};
+    for (const [id, site, group, to, n, planted] of pooled.next || []) {
+      if (site !== push.site || group !== push.group || !mine(id)) continue;
+      by[to] = (by[to] || 0) + n;
+      o.moved += n;
+      o.planted += planted;
+    }
+    o.to = Object.entries(by).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    return o;
+  };
+  const all = count(() => true);
+  return team ? { ...count((id) => id === team), all } : { ...all, all: null };
+}
+
+// The other sites a push went to when it did not plant. Counts first, and no habit is claimed under the round floor.
+export function nextText(w, name) {
+  const s = (n) => (n === 1 ? "round" : "rounds");
+  if (!w.missed) return `${name || "Every team"} planted every time on this push, so there is no next move to show.`;
+  const to = w.to.map(([site, n]) => `${site} ${n}`).join(", ");
+  const rest = w.missed - w.moved;
+  const moved = `${w.moved} of ${w.missed} ${s(w.missed)}${to ? ` (${to})` : ""}`;
+  const main = `When this push did not plant, ${name || "attackers"} went to another site in ${moved}${w.moved ? ` and planted there in ${w.planted}` : ""}.${rest ? ` In ${w.moved ? `the other ${rest}` : "all of them"}, three attackers never reached another site together.` : ""}`;
+  if (!w.all) return main;
+  const base = ` Every team: ${w.all.moved} of ${w.all.missed} (${pct(w.all.moved, w.all.missed)}%).`;
+  return main + base + (w.missed < MIN_ROUNDS ? " Too few rounds to tell if that is a habit." : "");
+}
+
 // Whole points, the same rounding the check uses. A plain hyphen so the numbers copy cleanly.
 export const signed = (x) => {
   const r = Math.round(x) || 0;
