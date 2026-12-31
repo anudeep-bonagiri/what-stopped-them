@@ -120,6 +120,10 @@ def main():
                                else "different verdict on new rounds"
                                for c in calls if not c["replicated"])
 
+    # The same flagged calls judged on the newest rounds alone, so "not supported" is not read as "shown wrong".
+    on_new = collections.Counter("passed" if c["fair_holdout"] in PASSES else "too_few" if c["fair_holdout"] == "too few rounds" else "failed"
+                                 for c in calls)
+
     checked, check_note = push_rule(rows)
     facts = {
         "map": pooled["map"], "built": pooled["built"],
@@ -135,7 +139,8 @@ def main():
         "headline": headline,
         "simple": {"flagged": len(flagged), "compared": sum(min(s["n_resp"], s["n_none"]) >= fair.MIN_ROUNDS for s in simple_tune.values())},
         "fair": {"flagged": len(passed), "replicated": len(replicated)},
-        "impact": {"before_wrong": len(flagged) - len(replicated), "of": len(flagged), "why": dict(lost)},
+        "impact": {"before_wrong": len(flagged) - len(replicated), "of": len(flagged), "why": dict(lost),
+                   "on_new_rounds": {k: on_new[k] for k in ("failed", "passed", "too_few")}},
         "calls": calls,
         "push_rule": checked, "push_rule_note": check_note,
         "test_size": (f"The held-out test is small: {len(holdout)} pushes on or after {pooled['rules']['holdout_from']}, "
@@ -169,7 +174,10 @@ def say(f):
     lines += [
         f"The simple table (same attacker buy, no matching) calls {f['simple']['flagged']} plant gaps real on older rounds, out of {f['simple']['compared']} it could compare.",
         f"  {f['fair']['flagged']} of them pass the fair test on older rounds, and {f['fair']['replicated']} get the same verdict on the newest rounds.",
-        f"  So {i['before_wrong']} of {i['of']} simple calls are not supported: " + (", ".join(f"{n} {why}" for why, n in i["why"].items()) or "none") + ".",
+        f"  On the newest rounds alone, of those {i['of']} simple calls: {i['on_new_rounds']['failed']} fail the fair test, "
+        f"{i['on_new_rounds']['passed']} pass it and {i['on_new_rounds']['too_few']} have too few rounds to tell.",
+        f"  {i['before_wrong']} of {i['of']} did not hold both times (" + (", ".join(f"{n} {why}" for why, n in i["why"].items()) or "none")
+        + "). Most of that is small sample, not proof the call is wrong.",
         f"Push rule: {f['push_rule_note']}.".replace("..", "."),
         f["test_size"],
     ]
