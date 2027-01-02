@@ -193,9 +193,14 @@ button, select { font: inherit; color: inherit; }
   .binnames { font-size: 12px; }
   .binnames b { font-size: 20px; }
   .ctl, .is-paid .ctl { position: absolute; left: 34%; right: 28px; bottom: 16px; flex-direction: row; justify-content: center; gap: 14px; padding: 0; }
-  .keys { flex: none; overflow: visible; padding-bottom: 5px; }
-  .key { width: 104px; height: 96px; }
-  .key[data-main], .is-paid .key[data-main] { flex: none; width: 190px; }
+  /* up to nine keys: they give way first, then the row scrolls, and the opponent menu always stays on the screen */
+  .keys { flex: 0 1 auto; min-width: 0; gap: 8px; padding: 4px 2px 7px; }
+  .key { flex: 0 1 104px; min-width: 82px; height: 96px; }
+  .key[data-main] { flex: 0 1 190px; min-width: 190px; }
+  .is-paid .key[data-main] { flex: 0 1 150px; min-width: 118px; }
+  .is-paid .key small { font-size: 10px; letter-spacing: 0.03em; line-height: 1.05; white-space: normal; text-align: center; text-wrap: balance; }
+  .is-paid .key:not([data-main]) b { font-size: 28px; }
+  .is-paid .key:not([data-main]) > span { font-size: 10px; line-height: 1.05; }
   .key b { font-size: 46px; }
   .acts, .is-paid .acts { flex: 0 0 190px; grid-template-columns: 1fr; align-content: center; padding-bottom: 5px; font-size: 14px; }
   .acts select, .acts button { min-height: 44px; }
