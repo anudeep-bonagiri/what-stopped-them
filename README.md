@@ -14,7 +14,7 @@ Licence: MIT, see [LICENSE](LICENSE). The licence covers the code. The GRID matc
 
 | Tool | Its job here | Where |
 |---|---|---|
-| PyCharm | The update of January 2, 2027: the edits went in through its MCP server, its inspections checked every changed file | [docs/JETBRAINS_LOG.md](docs/JETBRAINS_LOG.md), [AI_SHOWCASE.md](AI_SHOWCASE.md), [.idea](.idea) |
+| PyCharm | The update of January 2, 2027: the edits went in through its MCP server, its inspections checked every changed file and caught one function that was in a file three times, and its test runner showed the old edge test failing | [docs/JETBRAINS_LOG.md](docs/JETBRAINS_LOG.md), [AI_SHOWCASE.md](AI_SHOWCASE.md), [.idea](.idea) |
 | GRID match data | Player positions, ability casts, plants and round winners for 396 pro games | [wst/feed.py](wst/feed.py) |
 | Python | Finds the second a group arrives, what the defence cast just before, and how the round ended | `find_push`, `responses` and `outcome` in [wst/pushes.py](wst/pushes.py) |
 | The fair test | Compares only rounds with full buys and the same players alive, with Cochran-Mantel-Haenszel weights | `compare` in [wst/fair.py](wst/fair.py) |
