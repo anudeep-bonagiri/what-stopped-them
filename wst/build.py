@@ -2,6 +2,7 @@
 
 Writes:
   web/public/pooled.json        counts only, plus "fair": each response against no response in fair rounds
+  web/public/teams.json         a small excerpt the public page may draw: each team's newest rounds on its most common push
   web/public/local/rounds.json  one row per round with a push, stays on this machine (git-ignored)
   web/public/local/paths.json   one drawn line per round, stays on this machine (git-ignored)
 Usage: python -m wst.build haven
@@ -17,6 +18,7 @@ from . import fair, feed, maps, pushes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PATH_SECONDS_AFTER = 30
+TEAM_ROUNDS = 8  # how many rounds of one team the public excerpt may hold
 ROUND_KEYS = ("series", "game", "round", "date", "fold", "team", "site", "t", "group", "buy", "def_buy",
               "att_alive", "def_alive", "def_near", "responses", "outcome", "attackers_won", "next", "next_planted")
 
@@ -52,6 +54,22 @@ def unread(n_rounds, failed, n_series):
     if not n_rounds:
         return f"No rounds were read from {n_series} series. Nothing was written."
     return None
+
+
+def team_rounds(rows, how_many=TEAM_ROUNDS):
+    """The excerpt for the public page, rows in date order. Each team's newest rounds on its most common push: how the round
+    ended, who won it, the centre of the living attackers every 5 seconds and the defender abilities cast.
+    No match, round, date or player is in it, and points outside the map image are left out."""
+    by_team = collections.defaultdict(lambda: collections.defaultdict(list))
+    for r in rows:
+        by_team[r["team"]][f"{r['site']}|{r['group']}"].append(r)
+    out = {}
+    for team, by_push in sorted(by_team.items()):
+        push, rs = min(by_push.items(), key=lambda kv: (-len(kv[1]), kv[0]))  # the order the page lists them in
+        out[team] = {"push": push, "of": len(rs), "rounds": [
+            [r["outcome"], int(r["attackers_won"]), [p for p in r["path"] if 0 <= p[0] <= 1 and 0 <= p[1] <= 1],
+             [x for x in r["responses"] if x != "none"]] for r in rs[-how_many:]]}
+    return out
 
 
 def main(map_name):
@@ -118,6 +136,7 @@ def main(map_name):
     out = ROOT / "web" / "public"
     (out / "local").mkdir(parents=True, exist_ok=True)
     (out / "pooled.json").write_text(json.dumps(pooled, separators=(",", ":")) + "\n")
+    (out / "teams.json").write_text(json.dumps(team_rounds(rows), separators=(",", ":")) + "\n")
     paths = [{k: r[k] for k in ("team", "site", "bucket", "buy", "responses", "outcome", "attackers_won", "path")}
              for r in rows]
     (out / "local" / "paths.json").write_text(json.dumps(paths, separators=(",", ":")) + "\n")

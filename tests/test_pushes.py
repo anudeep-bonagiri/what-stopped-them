@@ -211,3 +211,13 @@ def test_holdout_is_the_newest_dates_with_no_overlap():
     cut = fair.split_folds(rows)
     assert cut == "2026-01-08"
     assert all((r["fold"] == "holdout") == (r["date"] >= cut) for r in rows)
+
+
+def test_the_public_excerpt_is_small_and_names_no_match_or_player():
+    row = lambda i, site: {"team": "t1", "site": site, "group": "late", "outcome": "held", "attackers_won": False, "responses": ["none"],
+                           "path": [[0.5, 0.5], [1.2, 0.5]], "series": f"series-{i}", "game": "game-x", "round": f"round-{i}", "date": "2026-01-01"}
+    rows = [row(i, "A") for i in range(12)] + [row(99, "B")]
+    got = build.team_rounds(rows)
+    assert got["t1"]["push"] == "A|late" and got["t1"]["of"] == 12 and len(got["t1"]["rounds"]) == build.TEAM_ROUNDS
+    assert got["t1"]["rounds"][0] == ["held", 0, [[0.5, 0.5]], []]
+    assert not any(word in str(got) for word in ("series", "game-x", "round-", "2026"))

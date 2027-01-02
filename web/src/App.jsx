@@ -3,7 +3,7 @@ import { abilityName } from "./abilities.js";
 import haven from "./haven.json";
 import { BINS, binOf, createScene, makeRound } from "./scene.js";
 import { click, puff, wake } from "./sound.js";
-import { MIN_ROUNDS, fairRows, gapText, groupOf, groupWords, pct, signed, teamLine, nextText, teamPushes, toCells, wentNext } from "./stats.js";
+import { MIN_ROUNDS, fairRows, foldOf, gapText, groupOf, groupWords, newestNote, newestSummary, pct, signed, teamLine, nextText, teamPushes, toCells, wentNext } from "./stats.js";
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const onImage = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
@@ -17,6 +17,8 @@ const binCount = (c, bin) => { const o = bin.slice(0, -1), won = c.won?.[o] ?? 0
 // '2026-03-27' -> '27 Mar 2026'
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const PASSED = ["held up", "only cut plants"];
+// 'smoke on late A', for a sentence
+const inWords = (f) => `${shortName(f.response)} on ${{ mid: "middle" }[f.group] || f.group} ${f.site}`;
 // Single rounds exist only on the machine that holds the licensed match data, so only that machine asks for them.
 const HAS_DATA = /^(localhost|127\.|\[::1\])/.test(window.location.hostname);
 
@@ -119,8 +121,8 @@ function Plan({ pooled, t, push, rows, line, next }) {
         does not know where an ability landed. It cannot prove the ability caused the result. It compares only rounds
         where both teams had a full buy, a living defender was within {pooled.rules.near_radius_cm / 100} m, and the same
         number of players were alive on each side. Gaps are in points with the range the true gap sits in 19 times out of
-        20. Across the map {tested} responses had enough rounds, so one or two can pass by luck. No call is confirmed on
-        the newest rounds alone (from {pooled.rules.holdout_from}).
+        20. Across the map {tested} responses had enough rounds, so one or two can pass by luck.
+        Of the calls that held up: {newestSummary(pooled.by_fold || [], day(pooled.rules.holdout_from), inWords)}
       </p>
       <button className="print" onClick={() => window.print()}>Print this page</button>
     </section>
@@ -177,7 +179,8 @@ export default function App() {
   }, [tries]);
   const counts = useJson("/scene.json");
   const lanes = useJson(HAS_DATA && "/local/lanes.json");
-  const paths = useJson(HAS_DATA && "/local/paths.json", !!team && !!lanes); // heavy, so only once a team is picked
+  const paths = useJson(HAS_DATA && "/local/paths.json", !!team && lanes !== undefined); // heavy, so only once a team is picked
+  const excerpt = useJson("/teams.json", !!team); // the small part every link may draw: a team's newest rounds on its top push
 
   const cells = useMemo(() => (pooled ? toCells(pooled) : []), [pooled]);
   const teams = useMemo(
@@ -282,13 +285,18 @@ export default function App() {
 
   // The picked team's rounds on this push. Points outside the map image are left out and counted, never drawn.
   const teamPick = useMemo(() => {
-    if (!paths || !t || !key) return null;
-    const mine = paths.filter((p) => p.team === team && p.site === site && groupOf(p.bucket, groups) === group && (!down || p.responses.includes(active.response)));
+    if (paths === undefined || !t || !key) return null;
+    const part = !paths && excerpt?.[team]?.push === key ? excerpt[team] : null;
+    if (!paths && !part) return null;
+    const all = part
+      ? part.rounds.map(([outcome, won, path, responses]) => ({ outcome, attackers_won: !!won, path, responses }))
+      : paths.filter((p) => p.team === team && p.site === site && groupOf(p.bucket, groups) === group);
+    const mine = all.filter((p) => !down || p.responses.includes(active.response));
     const rounds = mine
       .map((p) => makeRound({ o: p.outcome, w: p.attackers_won, path: p.path.filter(onImage) }))
       .filter((r) => r.p.length > 1);
-    return { rounds, leftOut: mine.reduce((n, p) => n + p.path.filter((x) => !onImage(x)).length, 0), cut: mine.length - rounds.length };
-  }, [paths, t, team, key, site, group, groups, down, active]);
+    return { rounds, leftOut: mine.reduce((n, p) => n + p.path.filter((x) => !onImage(x)).length, 0), cut: mine.length - rounds.length, of: part ? part.of : 0 };
+  }, [paths, excerpt, t, team, key, site, group, groups, down, active]);
   const teamRounds = teamPick ? teamPick.rounds : null;
   useEffect(() => { engine.current?.setTeam(teamRounds); }, [teamRounds, ready, dark]);
 
@@ -391,11 +399,13 @@ export default function App() {
   };
   // Where the rounds come from, what a fair round is, and how far the result has been checked.
   // Every screen gets the sample. The rule and the luck sum follow it: beside the headline on a laptop, under the button on a phone.
+  const newest = newestSummary(pooled.by_fold || [], day(pooled.rules.holdout_from), inWords);
+  const newestHeld = four.filter((f) => foldOf(pooled, f)?.newest.verdict === "held up").length;
   const rule = (
     <>
       Each comparison uses only rounds with a full buy on both teams and matching numbers of players alive. {judgedAll.length} of
       the {pooled.fair.length} had {MIN_ROUNDS} such rounds on each side. Luck alone would pass about {luck} of those {judgedAll.length}, and
-      we did not correct for that. None is confirmed on the newest rounds alone (from {day(pooled.rules.holdout_from)}).
+      we did not correct for that. {newest}
     </>
   );
   const otherSites = box ? Object.keys(pooled.sites) : [];
@@ -429,7 +439,7 @@ export default function App() {
               {name}: {VERDICT_WORDS[active.verdict][1]}. Round wins {gapText(active.win_gap, active.win_range)} points.{" "}
               {active.n_resp} rounds with, {active.n_none} without.
             </p>
-            <p className="note">Not confirmed on the newest rounds alone (from {day(pooled.rules.holdout_from)}).</p>
+            <p className="note">{newestNote(foldOf(pooled, active), day(pooled.rules.holdout_from))}</p>
           </div>
         )}
 
@@ -441,14 +451,14 @@ export default function App() {
                 <div className="paint">
                   <h1>
                     {pooled.fair.length} answers <br />tried on {mapName}. <br />{NUMBER[heldUp] || heldUp} held up.
-                    <span className="strap">None confirmed on the newest rounds yet.</span>
+                    <span className="strap">{newestHeld ? `Newest rounds alone: ${(NUMBER[newestHeld] || String(newestHeld)).toLowerCase()} ${newestHeld === 1 ? "holds" : "hold"} up.` : "None confirmed on the newest rounds yet."}</span>
                   </h1>
                 </div>
                 <p className="sub">
                   {!c
                     ? "The round counts for this scene are not loaded, so nothing is drawn."
                     : <>For VALORANT coaches: <span className="p">see what stopped the opponent's favourite push.</span><span className="d">pick the opponent's favourite push and see what stopped it. An answer is one defender ability cast in the {pooled.rules.response_window_s} seconds before one attack on a bomb site.</span></>}
-                  {c && !real && <b> Lines drawn from counts.</b>}
+                  {c && !real && <b> {teamRounds ? "Thin lines" : "Lines"} drawn from counts.</b>}
                 </p>
               </div>
               {counts && four.length > 0 && (
@@ -483,7 +493,7 @@ export default function App() {
             <div className="mapbox" ref={mapEl} />
             <p className="mapkey">
               <span className="lt">Black is floor, blue is wall.</span><span className="dk">Blue is floor, black is wall.</span>{" "}
-              <i className="k thin" />{teamRounds ? "one fair round from all teams" : real ? <>one round<span className="d">, the centre of its attackers</span></> : "one counted round, not its real path"}{" "}
+              <i className="k thin" />{teamRounds ? `one fair round from any team, ${down ? `${shortName(active.response)} cast` : "no ability cast"}${real ? "" : ", not its real path"}` : real ? <>one round<span className="d">, the centre of its attackers</span></> : "one counted round, not its real path"}{" "}
               <i className="k thick" />{teamRounds ? `one ${t.name} round` : "average route"}{" "}
               {teamHeld > 0 && <><i className="k thick held" />a {t.name} round the defence held{" "}</>}
               <i className="k sq" />Spike planted{" "}
@@ -577,7 +587,7 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <p className="small">A push is 3 living attackers reaching a site. The time is counted from the start of the round.</p>
+            <p className="small">A push is 3 attackers at a site, at least one of them on planting ground. The time is counted from the start of the round.</p>
           </div>
 
           <div className="table">
@@ -585,19 +595,19 @@ export default function App() {
             {t && line && <p className="line" data-team-line data-n={line.n}>{lineWords}</p>}
             {teamRounds && (
               <p className="legend">
-                <b>Thick: {teamRounds.length} {t.name} rounds</b> on this push{down ? ` with ${name} cast` : ""}. A square is a plant, a bar is no
+                <b>Thick: {teamPick.of ? `${teamRounds.length} of ${teamPick.of}` : teamRounds.length} {t.name} rounds</b> on this push{teamPick.of ? ", from the newest" : ""}{down ? ` with ${name} cast` : ""}. A square is a plant, a bar is no
                 plant.{" "}
                 {teamHeld > 0
                   ? `Yellow: the ${teamHeld} of them the defence held: no plant, and the attackers lost the round.`
                   : "None of them is a round the defence held, so none is yellow."}{" "}
-                <b>Faint: the fair rounds from all teams</b> on the same push.
+                <b>Faint: {drawn.length} fair rounds from all teams</b> on the same push, only the ones {down ? `where ${name} was cast` : "with no defender ability"}{real ? "" : ", one line each from the counts, not their real paths"}.
                 {teamPick.leftOut > 0 && ` ${teamPick.leftOut} ${teamPick.leftOut === 1 ? "point" : "points"} outside the map image ${teamPick.leftOut === 1 ? "is" : "are"} left out${teamPick.cut ? `, and ${teamPick.cut} ${teamPick.cut === 1 ? "round" : "rounds"} with them` : ""}.`}
               </p>
             )}
-            {t && lanes === null && (
+            {t && lanes === null && !teamRounds && (
               <p className="notice">
-                Round paths are not connected on this link. The match data is licensed, so single rounds only draw on the
-                machine that holds it. The counts are real.
+                This team's rounds are not connected for this push. The match data is licensed, so this link draws only each
+                team's newest rounds on its most common push. The counts are real for every push.
               </p>
             )}
             {nextLine && <p className="line" data-next>{nextLine}</p>}
@@ -657,8 +667,11 @@ export default function App() {
                 Across {mapName}, {judgedAll.length} responses had enough rounds: {count("held up")} held up, {count("only cut plants")} only
                 cut plants, {count("went worse")} went worse and {count("no clear effect")} showed no clear effect.{" "}
                 {pooled.fair.length - judgedAll.length} more had too few rounds. With this many comparisons, one or two can
-                pass by luck. The newest rounds (from {pooled.rules.holdout_from}) were read once for the strongest call
-                and did not confirm it.
+                pass by luck. {newest}
+              </p>
+              <p className="small">
+                The push rule is not exact. Two AI models each looked at 20 drawn rounds it had picked, and both called it right on 14.
+                The usual doubt is a group split between two spots or still at the entrance.
               </p>
               <p className="small">
                 Map shape, callout names and ability keys: valorant-api.com. Match data: GRID, {pooled.rounds.toLocaleString()} rounds
