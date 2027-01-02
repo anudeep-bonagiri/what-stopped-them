@@ -1,0 +1,21 @@
+round,site,second,reader_a,reader_b,both_right,why_a,why_b
+1,A,18.72,right,wrong,no,"One attacker is on A, one is at the main entrance and a third is at the circle's edge coming up the connector, so it looks like a real split hit on A.",Only two living attackers are inside A’s circle.
+2,A,58.35,right,right,yes,"Two attackers come up the connector and two through the main lane with a fifth behind, all converging on A.",Four attackers have converged on A from the east.
+3,A,20.45,right,right,yes,"All five attackers are at the two A entrances, and their trails lead straight there.",Five attackers are arriving together at A’s eastern entrance.
+4,B,14.63,right,right,yes,Three attackers are moving through the middle room towards B's door with two more close behind.,Three attackers have pushed into B from the east.
+5,B,53.36,right,right,yes,"Three attackers move in a line through the middle room, and the first is at B's doorway.",Three attackers are together inside B after approaching from the east.
+6,B,26.18,unsure,wrong,no,"Only one attacker is on B, while the other two are in the separate room to the south that could lead to B or C.",Two of the three attackers are skirting B’s southern edge toward C.
+7,C,17.86,right,right,yes,One attacker is at the edge of C's plant area and three follow in the long lane.,Four attackers have converged inside C’s circle.
+8,C,46.0,right,right,yes,"Three attackers came down the long lane together and are entering C, while only two had been near A earlier.",Three attackers have reached C together from the east.
+9,C,24.12,right,right,yes,Four attackers ran together through the middle and are coming out of the connector into C.,Four attackers are entering C along the same approach.
+10,A,11.04,right,right,yes,Four attackers ran up the main lane together and the first is at the entrance to A.,Four attackers have reached A’s eastern side as a group.
+11,A,46.22,unsure,unsure,no,"Four attackers are at both A entrances but barely moved in 15 seconds, so they may be holding rather than arriving.","The attackers are split between two positions in A, with too little recent movement to tell when the push arrived."
+12,A,29.27,right,wrong,no,"Three attackers ran up the main lane together to A's entrance, and one trail already reaches the site.","The three attackers are still at A’s outer edge, with none close to its centre."
+13,B,8.94,right,right,yes,Two attackers are just inside B and two more follow through the middle room.,Four attackers are pushing into B from the east.
+14,B,44.11,right,right,yes,Three attackers moved together from the middle and are now on or beside B's plant area.,Three attackers have moved together into B.
+15,B,23.25,right,right,yes,Four attackers are pushing through the middle room and the first is stepping into B.,Four attackers have converged inside B’s circle.
+16,C,13.44,right,wrong,no,"Attackers enter C from both the connector and the long lane, though only two are still inside the circle.",Only two living attackers are inside C’s circle.
+17,C,49.51,right,right,yes,Three attackers come through the connector into C while two more approach from the long lane side.,Three attackers are entering C together from the north.
+18,C,32.27,right,unsure,no,"One attacker is on C's plant area, two are entering by the connector and another is approaching the long lane.","Two attackers are near C’s northern edge while a third is deep inside, so the drawing does not settle whether they arrived as a group."
+19,A,10.01,right,right,yes,"Three attackers are pushing through the main lane into A, with one behind and one coming by the connector.",Three attackers have reached A together from the east.
+20,A,67.91,right,right,yes,Four attackers are grouped at A's main entrance with the first at the site's edge and a fifth near the connector.,Four attackers have converged on A’s eastern side.

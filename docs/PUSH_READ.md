@@ -72,3 +72,15 @@ pushcheck.main()
 **The pass mark.** 16 of 20.
 
 **One reading.** The first full set of 20 answers from each model is final. A call that breaks and gives no answers may be made again. No round is swapped, and the result is published whichever way it comes out. The answers go in `docs/push_read_2027.csv`.
+
+## Third reading: the result, January 2, 2027
+
+**14 of 20 right to both. Under the pass mark of 16, so the new rule did not pass either.** One call to each model, and every answer is in [push_read_2027.csv](push_read_2027.csv).
+
+- claude-opus-5-6 said right on 18 and unsure on 2. gpt-6-sol said right on 14, wrong on 4 and unsure on 2.
+- In 2 of the 6 misses gpt-6-sol said only two living attackers were inside the circle. It was right about the drawing: the rule had counted a third attacker who died at that very second.
+- In the other 4 the doubt was the old one: attackers split between two spots, or still near the edge.
+
+**What it means.** The three readings used different rounds and two different rules, so 12, 15 and 14 can not be ranked. None of them passed. Read "a push arrives" as "a group has reached this site or its entrance".
+
+**Limits.** 20 rounds is a small test, and no person looked.
