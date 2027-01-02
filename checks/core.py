@@ -94,6 +94,14 @@ for (site, group), rs in fm.pushes_of(fair).items():
         if v in ("held up", "only cut plants"):
             survivors.append(f"{resp} on {site} {group}: {v}, round win {win[2]:+.0f} pts ({win[3]:+.0f} to {win[4]:+.0f}), "
                              f"plants {plant[2]:+.0f} pts, {win[0]} against {win[1]} rounds")
+# what the page says about the older and the newest rounds alone, recounted here
+for b in pooled.get("by_fold") or fail('a "by_fold" list in pooled.json', "none"):
+    for fold, name in (("tune", "older"), ("holdout", "newest")):
+        rs = [r for r in fair if r["fold"] == fold and (r["site"], r["group"]) == (b["site"], b["group"])]
+        win, plant = fm.matched(rs, b["response"], "attackers_won"), fm.matched(rs, b["response"], "planted")
+        saw = (b[name]["n_resp"], b[name]["n_none"], b[name]["win_gap"], *b[name]["win_range"])
+        if any(abs(x - y) > 0.6 for x, y in zip(saw, win)) or b[name]["verdict"] != fm.verdict(win, plant):
+            fail(f"{b['response']} on {b['site']} {b['group']}, {name} rounds alone: {[round(x, 1) for x in win]} {fm.verdict(win, plant)}", f"{list(saw)} {b[name]['verdict']}")
 if not survivors:
     fail("at least one response whose gap survives the fair test",
          f"0 of {checked}. No gap survives: change the idea in docs/DECISIONS.md before building more")

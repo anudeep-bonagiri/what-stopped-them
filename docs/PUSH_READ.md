@@ -81,6 +81,6 @@ pushcheck.main()
 - In 2 of the 6 misses gpt-6-sol said only two living attackers were inside the circle. It was right about the drawing: the rule had counted a third attacker who died at that very second.
 - In the other 4 the doubt was the old one: attackers split between two spots, or still near the edge.
 
-**What it means.** The three readings used different rounds and two different rules, so 12, 15 and 14 can not be ranked. None of them passed. Read "a push arrives" as "a group has reached this site or its entrance".
+**What it means.** The first two readings share their rounds and used the old rule. The third used new rounds and the new rule. So 12, 15 and 14 can not be ranked. None of them passed. Read "a push arrives" as "a group has reached this site or its entrance".
 
 **Limits.** 20 rounds is a small test, and no person looked.

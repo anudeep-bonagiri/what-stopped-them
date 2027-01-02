@@ -105,6 +105,7 @@ def main(map_name):
         "fair_rounds": len(fair_rows),
         "outcomes": dict(collections.Counter(r["outcome"] for r in rows)),
         "fair": fair_table,
+        "by_fold": fair.by_fold(rows, fair_table),
         "minimap": m["displayIcon"],
         "sites": {s: list(maps.to_minimap(m, *xy)) for s, xy in m["sites"].items()},
         "teams": teams,

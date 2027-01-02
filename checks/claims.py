@@ -73,8 +73,9 @@ if best is None or (h["site"], h["group"], h["response"]) != best:
     fail(f"headline = the largest round-win gap that held up on the tune fold: {best}", (h.get("site"), h.get("group"), h.get("response")))
 hw = fair_h.get(best, ((0, 0, 0.0, 0.0, 0.0),))[0]
 saw = (h["holdout"]["n_resp"], h["holdout"]["n_none"], h["holdout"]["win_gap"], *h["holdout"]["win_range"])
-if any(abs(a - b) > 0.6 for a, b in zip(saw, hw)) or h["replicated"] != (hw[4] < 0):
-    fail(f"headline on holdout {[round(x, 1) for x in hw]}, replicated {hw[4] < 0}", f"{list(saw)}, {h['replicated']}")
+again = hw[4] < 0 and min(hw[0], hw[1]) >= fm.MIN  # a handful of rounds can not confirm anything, whatever the range says
+if any(abs(a - b) > 0.6 for a, b in zip(saw, hw)) or h["replicated"] != again:
+    fail(f"headline on holdout {[round(x, 1) for x in hw]}, replicated {again}", f"{list(saw)}, {h['replicated']}")
 
 import duckdb  # noqa: E402  the second way: the DataGrip query file, run by a different engine
 
@@ -109,5 +110,5 @@ loose = [n for n in re.findall(r"\d[\d,]{2,}", readme) if not re.search(rf"\b{n.
 if loose:
     fail("every number in README.md to appear in docs/facts.json", ", ".join(loose))
 print(f"numbers PASS: {len(rows)} pushes, {len(fair_rows)} fair. Headline {best}: holdout {hw[2]:+.0f} pts ({hw[3]:+.0f} to {hw[4]:+.0f}) on "
-      f"{hw[0]} against {hw[1]} rounds, replicated {hw[4] < 0}. Simple table flagged {len(simple_t)}, {len(held)} hold up fairly on new rounds: "
+      f"{hw[0]} against {hw[1]} rounds, replicated {again}. Simple table flagged {len(simple_t)}, {len(held)} hold up fairly on new rounds: "
       f"{len(simple_t) - len(held)} of {len(simple_t)} calls not supported. Push rule right on {right} of {len(real)}. SQL recount agrees.")

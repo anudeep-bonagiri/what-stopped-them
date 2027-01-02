@@ -94,6 +94,25 @@ def table(rows):
     return out
 
 
+def by_fold(rows, judged):
+    """Every response with enough rounds, compared again on the older rounds alone and on the newest alone.
+    Both parts sit inside the whole, so this shows whether a result leans on one of them. It is not a separate test."""
+    parts = {fold: {(f["site"], f["group"], f["response"]): f for f in table([r for r in rows if r["fold"] == fold])}
+             for fold in ("tune", "holdout")}
+    nothing = {"n_resp": 0, "n_none": 0, "win_gap": 0.0, "win_range": [0.0, 0.0], "verdict": "too few rounds"}
+    out = []
+    for f in judged:
+        if f["verdict"] == "too few rounds":
+            continue
+        key = (f["site"], f["group"], f["response"])
+        row = {"site": f["site"], "group": f["group"], "response": f["response"], "all": f["verdict"]}
+        for fold, name in (("tune", "older"), ("holdout", "newest")):
+            part = parts[fold].get(key, nothing)
+            row[name] = {k: part[k] for k in nothing}
+        out.append(row)
+    return out
+
+
 def split_folds(rows, target=0.3, lo=0.25, hi=0.5):
     """Mark each row tune or holdout. Holdout is every round on or after one cut date, the newest 25% to 50%."""
     dates = collections.Counter(r["date"] for r in rows)

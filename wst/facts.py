@@ -22,8 +22,8 @@ POOLED = ROOT / "web" / "public" / "pooled.json"
 ROUNDS = ROOT / "web" / "public" / "local" / "rounds.json"
 PATHS = ROOT / "web" / "public" / "local" / "paths.json"
 SCENE = ROOT / "web" / "public" / "scene.json"
-PUSH_READ = ROOT / "docs" / "push_read.csv"
-PUSH_READ_FIRST = ROOT / "docs" / "push_read_first.csv"
+PUSH_READ = ROOT / "docs" / "push_read_2027.csv"  # the rule in use
+PUSH_READ_OLD = (ROOT / "docs" / "push_read_first.csv", ROOT / "docs" / "push_read.csv")  # the rule before it, planned reading first
 PASS_MARK = 16  # of 20, set in docs/PUSH_READ.md before the first answer
 OUT = ROOT / "docs" / "facts.json"
 PASSES = ("held up", "only cut plants")
@@ -111,9 +111,11 @@ def page(rows):
     return out, table, counts
 
 
-def page_agrees(table, counts, pooled):
+def page_agrees(table, counts, pooled, folds):
     """Compare the recount with the two files the page reads. Returns a list of differences, empty when they agree."""
     bad = []
+    if pooled.get("by_fold") != folds:
+        bad.append("the older and newest verdicts recounted from rounds.json are not the ones in pooled.json")
     if table != pooled["fair"]:
         bad.append(f"the fair table recounted from rounds.json ({len(table)} rows) is not the one in pooled.json ({len(pooled['fair'])} rows)")
     if not SCENE.exists():
@@ -149,18 +151,26 @@ def marks(path, rows):
     return {"checked": len(read), "right": sum(m["reader_a"] == m["reader_b"] == "right" for m in read)}, None
 
 
+def right_to_both(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        read = list(csv.DictReader(f))
+    return {"checked": len(read), "right": sum(m["reader_a"] == m["reader_b"] == "right" for m in read)}
+
+
 def push_rule(rows):
-    """Rounds two AI models marked right or wrong by eye (docs/PUSH_READ.md): the planned reading, then the second one
-    after the drawings were repaired."""
-    second, why = marks(PUSH_READ, rows)
-    first, why_first = marks(PUSH_READ_FIRST, rows)
-    if why or why_first:
-        return second, first, f"not checked for this rule: {why or why_first}"
-    note = (f"two AI models, not a person, read {first['checked']} drawn rounds. The planned reading: both called the rule right on "
-            f"{first['right']} of {first['checked']}. A second reading, not planned, after faults in the drawings were repaired: "
-            f"{second['right']} of {second['checked']}. The pass mark is {PASS_MARK}, so it "
-            + ("did not pass either time" if max(first["right"], second["right"]) < PASS_MARK else "did not pass as planned" if first["right"] < PASS_MARK else "passed as planned"))
-    return second, first, note
+    """Rounds two AI models marked right or wrong by eye (docs/PUSH_READ.md): the reading of the rule in use, on rounds
+    nobody had read before, and the two readings of the rule it replaced. Those two are history and prove nothing about this one."""
+    old = [right_to_both(p) for p in PUSH_READ_OLD]
+    if not pushcheck.ALREADY_READ.exists():
+        return {"checked": 0, "right": 0}, old, "not checked: the list of rounds already read is not on this machine"
+    now, why = marks(PUSH_READ, pushcheck.pool(rows))
+    if why:
+        return now, old, f"not checked for this rule: {why}"
+    note = (f"two AI models, not a person, read {now['checked']} new rounds once. Both called the rule right on {now['right']} of {now['checked']}. "
+            f"The pass mark, set before the draw, is {PASS_MARK}, so it {'passed' if now['right'] >= PASS_MARK else 'did not pass'}. "
+            f"The rule before it got {old[0]['right']} of {old[0]['checked']}, then {old[1]['right']} of {old[1]['checked']} on the same rounds "
+            "with repaired drawings, and did not pass either time")
+    return now, old, note
 
 
 def main():
@@ -186,7 +196,7 @@ def main():
         best = held_up[0]
         on_hold = fair_hold.get(best, empty)
         headline = {"site": best[0], "group": best[1], "response": best[2], "tune": short(fair_tune[best]),
-                    "holdout": short(on_hold), "replicated": on_hold["n_resp"] > 0 and on_hold["win_range"][1] < 0,
+                    "holdout": short(on_hold), "replicated": on_hold["verdict"] == "held up",  # needs the round floor too
                     "candidates_on_tune": len(held_up)}
     else:
         headline = {"site": None, "group": None, "response": None, "tune": empty, "holdout": empty,
@@ -211,12 +221,14 @@ def main():
     failed_how = collections.Counter(c["fair_holdout"] for c in calls if c["fair_holdout"] not in PASSES + ("too few rounds",))
 
     on_page, table, counts = page(rows)
-    bad = page_agrees(table, counts, pooled)
+    folds = fair.by_fold(rows, table)
+    bad = page_agrees(table, counts, pooled, folds)
     if bad:
         sys.exit("The page's files do not match a recount from the rounds, so no facts were written:\n  " + "\n  ".join(bad[:10]))
     on_page["files_checked"] = f"pooled.json fair table ({len(table)} rows) and scene.json ({len(counts)} responses, both sides) equal the recount"
+    on_page["held_up_by_fold"] = [f for f in folds if f["all"] == "held up"]
 
-    checked, checked_first, check_note = push_rule(rows)
+    checked, checked_old, check_note = push_rule(rows)
     facts = {
         "map": pooled["map"], "built": pooled["built"],
         "games": pooled["games"], "rounds": pooled["rounds"],
@@ -236,7 +248,7 @@ def main():
                    "failed_on_new_rounds_how": {"went worse": failed_how["went worse"], "no clear effect": failed_how["no clear effect"]}},
         "page": on_page,
         "calls": calls,
-        "push_rule": checked, "push_rule_first": checked_first, "push_rule_pass_mark": PASS_MARK, "push_rule_note": check_note,
+        "push_rule": checked, "push_rule_before": checked_old, "push_rule_pass_mark": PASS_MARK, "push_rule_note": check_note,
         "test_size": (f"The held-out test is small: {len(holdout)} pushes on or after {pooled['rules']['holdout_from']}, "
                       f"{len(fair_holdout)} of them fair rounds, on one map ({pooled['map'].capitalize()}). "
                       f"A response needs {fair.MIN_ROUNDS} matched rounds on each side there, so many calls end as too few rounds, not as wrong."),
@@ -272,6 +284,11 @@ def say_page(f):
             lines.append(f"  Opens on {o['response']}, {o['site']} {o['group']}, {words}: {c['n']} rounds, attackers won {c['attackers_won']}. "
                          f"{c['planted']} planted, {c['held']} defence held, {c['wiped']} wiped, {c['turned_back']} turned back.")
     lines.append(f"  Checked against the page's files: {p['files_checked']}.")
+    lines.append("  The same rows on the older rounds alone, then on the newest alone:")
+    for f in p["held_up_by_fold"]:
+        lines.append(f"    {f['response']} on {f['site']} {f['group']}: " + ", then ".join(
+            f"{c['win_gap']:+.1f} points ({c['win_range'][0]:+.1f} to {c['win_range'][1]:+.1f}), {c['n_resp']} against {c['n_none']}, {c['verdict']}"
+            for c in (f["older"], f["newest"])) + ".")
     return lines
 
 
@@ -290,7 +307,8 @@ def say(f):
             f"Headline, picked on older rounds from {h['candidates_on_tune']} that held up: {h['response']} on {h['site']} {h['group']}.",
             f"  older rounds: attacker round wins {t['win_gap']:+.1f} points ({t['win_range'][0]:+.1f} to {t['win_range'][1]:+.1f}), {t['n_resp']} rounds against {t['n_none']}.",
             f"  newest rounds, read once: {o['win_gap']:+.1f} points ({o['win_range'][0]:+.1f} to {o['win_range'][1]:+.1f}), {o['n_resp']} rounds against {o['n_none']}. "
-            + ("It held up again." if h["replicated"] else "It did not hold up: the range crosses zero or there are no matched rounds."),
+            + ("It held up again." if h["replicated"] else f"Under the floor of {fair.MIN_ROUNDS} rounds on each side, so it is not confirmed and not shown wrong."
+               if o["verdict"] == "too few rounds" else "It did not hold up: the range crosses zero."),
         ]
     else:
         lines.append("Headline: no response held up on the older rounds.")

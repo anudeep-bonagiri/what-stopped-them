@@ -4,7 +4,8 @@ Writes web/public/local/pushcheck/ (git-ignored, single rounds stay on this mach
   round-01.png ... round-20.png   one drawing per round: the site and second the rule chose, and where players stood
   index.html                      the 20 drawings with Right and Wrong buttons and a Save button
 The person saves the marks as docs/pushcheck.json. This script never writes that file: a rule marking itself is no test.
-The 20 rounds are the same every run (fixed seed), spread over every site and time group.
+The 20 rounds are the same every run (fixed seed), spread over every site and time group. They come from series with an
+even number only, because the arrival rule was chosen on the odd ones, and never from the 20 read on 2026-12-31.
 Usage: python -m wst.pushcheck
 """
 import collections
@@ -22,7 +23,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ROUNDS = ROOT / "web" / "public" / "local" / "rounds.json"
 POOLED = ROOT / "web" / "public" / "pooled.json"
 OUT = ROOT / "web" / "public" / "local" / "pushcheck"
-SEED = 20261225
+SEED = 20270112  # set in docs/PUSH_READ.md before the draw
+ALREADY_READ = ROOT / "docs" / "pushcheck_2026-12-31.json"  # match ids, git-ignored
 HOW_MANY = 20
 BEFORE = 15  # seconds of attacker movement drawn before the arrival
 SIZE = 900
@@ -31,7 +33,7 @@ SIZE = 900
 def pick(rows, how_many=HOW_MANY, seed=SEED):
     """The same rounds every run: shuffle with a fixed seed, then take turns over the pushes (site plus time group)."""
     by_push = collections.defaultdict(list)
-    for r in sorted(rows, key=lambda r: (str(r["series"]), str(r["game"]), str(r["round"]))):
+    for r in sorted(rows, key=key):
         by_push[(r["site"], r["group"])].append(r)
     rng = random.Random(seed)
     for rs in by_push.values():
@@ -44,6 +46,16 @@ def pick(rows, how_many=HOW_MANY, seed=SEED):
             out.append(rs.pop())
         turn += 1
     return out
+
+
+def key(r):
+    return str(r["series"]), str(r["game"]), str(r["round"])
+
+
+def pool(rows):
+    """The rounds a reading may use: none the arrival rule was chosen on, and none that was read before."""
+    read = {key(r) for r in json.loads(ALREADY_READ.read_text())}
+    return [r for r in rows if int(r["series"]) % 2 == 0 and key(r) not in read]
 
 
 def px(m, xy):
@@ -174,7 +186,7 @@ def main():
     for old in OUT.glob("round-*.png"):
         old.unlink()
     sections, data = [], []
-    for number, row in enumerate(pick(rows), 1):
+    for number, row in enumerate(pick(pool(rows)), 1):
         rnd = next((r for r in feed.rounds(row["series"], {row["game"]})
                     if r["game"] == row["game"] and r["round"] == row["round"] and r["winner"]), None)
         if rnd is None:

@@ -91,19 +91,37 @@ def test_push_marks_from_an_older_rule_do_not_count(tmp_path):
     assert "20 of the 20 marks are for another site or second" in why
 
 
-def test_push_rule_says_not_checked_when_a_reading_is_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr(facts, "PUSH_READ", tmp_path / "none.csv")
-    monkeypatch.setattr(facts, "PUSH_READ_FIRST", tmp_path / "none.csv")
-    second, first, note = facts.push_rule(some_rounds())
-    assert second == first == {"checked": 0, "right": 0} and note.startswith("not checked")
+def use_readings(tmp_path, monkeypatch, already_read=()):
+    """Point the facts script at made readings: a new one of even series, and the two old ones."""
+    rows = [{**r, "series": str(2 * i)} for i, r in enumerate(some_rounds())]
+    monkeypatch.setattr(pushcheck, "ALREADY_READ", tmp_path / "read_before.json")
+    pushcheck.ALREADY_READ.write_text(json.dumps(list(already_read)))
+    monkeypatch.setattr(facts, "PUSH_READ", tmp_path / "new.csv")
+    monkeypatch.setattr(facts, "PUSH_READ_OLD", (read_file(tmp_path / "first.csv", rows, right=12), read_file(tmp_path / "second.csv", rows, right=15)))
+    return rows
 
 
-def test_push_rule_gives_the_planned_reading_first_and_says_it_did_not_pass(tmp_path, monkeypatch):
-    monkeypatch.setattr(facts, "PUSH_READ", read_file(tmp_path / "second.csv", some_rounds(), right=15))
-    monkeypatch.setattr(facts, "PUSH_READ_FIRST", read_file(tmp_path / "first.csv", some_rounds(), right=12))
-    second, first, note = facts.push_rule(some_rounds())
-    assert (first["right"], second["right"]) == (12, 15)
-    assert note.index("12 of 20") < note.index("15 of 20") and "did not pass either time" in note
+def test_push_rule_says_not_checked_when_the_new_reading_is_missing(tmp_path, monkeypatch):
+    now, old, note = facts.push_rule(use_readings(tmp_path, monkeypatch))
+    assert now == {"checked": 0, "right": 0} and note.startswith("not checked")
+    assert [o["right"] for o in old] == [12, 15]
+
+
+@pytest.mark.parametrize("right, says", [(16, "so it passed"), (15, "so it did not pass")])
+def test_push_rule_leads_with_the_reading_of_the_rule_in_use(tmp_path, monkeypatch, right, says):
+    rows = use_readings(tmp_path, monkeypatch)
+    read_file(facts.PUSH_READ, pushcheck.pool(rows), right=right)
+    now, _, note = facts.push_rule(rows)
+    assert now == {"checked": 20, "right": right} and says in note
+    assert note.index(f"{right} of 20") < note.index("12 of 20") < note.index("15 of 20", note.index("12 of 20"))
+
+
+def test_a_reading_never_uses_a_round_from_an_odd_series_or_one_read_before(tmp_path, monkeypatch):
+    rows = use_readings(tmp_path, monkeypatch) + [{**r, "series": "7"} for r in some_rounds()]
+    before = rows[3]
+    pushcheck.ALREADY_READ.write_text(json.dumps([before]))
+    left = pushcheck.pool(rows)
+    assert len(left) == 39 and before not in left and all(int(r["series"]) % 2 == 0 for r in left)
 
 
 def test_pushcheck_picks_the_same_spread_of_rounds_every_time():
@@ -162,8 +180,17 @@ def test_page_agrees_names_a_count_that_differs(tmp_path, monkeypatch):
     scene = json.loads(json.dumps({"responses": counts}))
     monkeypatch.setattr(facts, "SCENE", tmp_path / "scene.json")
     facts.SCENE.write_text(json.dumps(scene))
-    assert facts.page_agrees(table, counts, {"fair": table}) == []
+    assert facts.page_agrees(table, counts, {"fair": table, "by_fold": []}, []) == []
     scene["responses"]["A|mid|smoke"]["without"]["attackers_won"] += 1
     facts.SCENE.write_text(json.dumps(scene))
-    bad = facts.page_agrees(table, counts, {"fair": table[:1]})
+    bad = facts.page_agrees(table, counts, {"fair": table[:1], "by_fold": []}, [])
     assert len(bad) == 2 and "A|mid|smoke without attackers_won" in bad[1]
+
+
+def test_older_and_newest_rounds_are_judged_apart_and_keep_the_round_floor():
+    from wst import fair
+    rows = made_rows() + [row(5000 + i, "tune", "dart", False, False) for i in range(25)]
+    folds = {f["response"]: f for f in fair.by_fold(rows, fair.table(rows))}
+    assert folds["smoke"]["older"]["n_resp"] == 120 and folds["smoke"]["newest"]["n_resp"] == 60
+    assert folds["smoke"]["older"]["verdict"] == folds["smoke"]["newest"]["verdict"] == "held up"
+    assert folds["dart"]["all"] == "held up" and folds["dart"]["newest"]["verdict"] == "too few rounds"
