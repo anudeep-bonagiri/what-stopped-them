@@ -7,6 +7,8 @@ import math
 
 ARRIVE_RADIUS = 2200   # a push "arrives" when enough attackers stand this close to a site centre
 ARRIVE_COUNT = 3       # how many living attackers make a push
+ON_SITE_RADIUS = 1300  # planting ground: 99 of 100 Haven plants go down this close to the site centre
+ON_SITE_COUNT = 1      # how many of the group must stand on planting ground before the push has arrived
 RESPONSE_RADIUS = 4000  # defender casts this close to the site count as a response to the push
 RESPONSE_WINDOW = 10   # seconds before arrival that count as "just before"
 BUCKET = 10            # arrival times are grouped in 10 second steps
@@ -23,17 +25,23 @@ def attackers_at(pos, side_of, centre, radius=ARRIVE_RADIUS):
     return sum(1 for pid, xy in pos.items() if side_of.get(pid) == "attacker" and near(xy, centre, radius))
 
 
+def arrived(pos, side_of, centre):
+    """ARRIVE_COUNT living attackers inside the site's radius, and ON_SITE_COUNT of them on planting ground."""
+    return (attackers_at(pos, side_of, centre) >= ARRIVE_COUNT
+            and attackers_at(pos, side_of, centre, ON_SITE_RADIUS) >= ON_SITE_COUNT)
+
+
 def find_push(rnd, sites):
-    """First moment ARRIVE_COUNT living attackers stand inside one site's radius. Returns (site, t) or None."""
+    """First moment a group has arrived at a site, see arrived(). Returns (site, t) or None."""
     stop = rnd["plant"]["t"] if rnd.get("plant") else None
     for t, pos in rnd["samples"]:
         if t < 0:
             continue
         if stop is not None and t > stop:
             break
-        best = max(sites, key=lambda s: attackers_at(pos, rnd["side_of"], sites[s]))
-        if attackers_at(pos, rnd["side_of"], sites[best]) >= ARRIVE_COUNT:
-            return best, t
+        hit = [s for s in sites if arrived(pos, rnd["side_of"], sites[s])]
+        if hit:
+            return max(hit, key=lambda s: attackers_at(pos, rnd["side_of"], sites[s])), t
     return None
 
 
@@ -54,7 +62,7 @@ def responses(rnd, site_xy, t_arrive):
 
 def went_next(rnd, site, t_arrive, sites):
     """The other site the group went to after this push: where the spike went down, or the first other site
-    ARRIVE_COUNT living attackers stood at together. None when they planted here or the push ended here."""
+    a group arrived at, by the same rule. None when they planted here or the push ended here."""
     plant = rnd.get("plant")
     if plant:
         spot = nearest_site((plant["x"], plant["y"]), sites)
@@ -63,7 +71,7 @@ def went_next(rnd, site, t_arrive, sites):
         if t <= t_arrive:
             continue
         for other, centre in sites.items():
-            if other != site and attackers_at(pos, rnd["side_of"], centre) >= ARRIVE_COUNT:
+            if other != site and arrived(pos, rnd["side_of"], centre):
                 return other
     return None
 

@@ -33,10 +33,17 @@ def test_defenders_on_site_are_not_a_push():
 
 
 def test_edge_of_radius():
-    inside = rnd([(3, at((pushes.ARRIVE_RADIUS, 0)))])
-    outside = rnd([(3, at((pushes.ARRIVE_RADIUS + 1, 0)))])
-    assert pushes.find_push(inside, SITES) == ("A", 3)
-    assert pushes.find_push(outside, SITES) is None
+    far, on = pushes.ARRIVE_RADIUS, pushes.ON_SITE_RADIUS
+    group = lambda first, rest: rnd([(3, {"a1": (first, 0), "a2": (rest, 0), "a3": (rest, 0), "d1": (0, 0)})])
+    assert pushes.find_push(group(on, far), SITES) == ("A", 3)
+    assert pushes.find_push(group(on, far + 1), SITES) is None
+    assert pushes.find_push(group(on + 1, far), SITES) is None  # three at the edge, nobody on planting ground yet
+
+
+def test_the_other_site_needs_the_same_arrival():
+    edge = (10000 - pushes.ARRIVE_RADIUS, 0)
+    assert pushes.went_next(rnd([(20, at((0, 0))), (50, at(edge))]), "A", 20, SITES) is None
+    assert pushes.went_next(rnd([(20, at((0, 0))), (50, at((10000, 0)))]), "A", 20, SITES) == "B"
 
 
 def test_response_must_be_a_defender_cast_just_before_and_near():

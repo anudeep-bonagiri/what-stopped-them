@@ -96,6 +96,7 @@ def main(map_name):
         "rounds": n_rounds, "rounds_with_push": len(rows),
         "rules": {
             "arrive_radius_cm": pushes.ARRIVE_RADIUS, "arrive_count": pushes.ARRIVE_COUNT,
+            "on_site_radius_cm": pushes.ON_SITE_RADIUS, "on_site_count": pushes.ON_SITE_COUNT,
             "response_radius_cm": pushes.RESPONSE_RADIUS, "response_window_s": pushes.RESPONSE_WINDOW,
             "bucket_s": pushes.BUCKET, "full_buy_loadout": pushes.FULL_BUY,
             "near_radius_cm": pushes.NEAR_RADIUS, "groups": [list(g) for g in pushes.GROUPS],

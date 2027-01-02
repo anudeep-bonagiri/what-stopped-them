@@ -279,7 +279,8 @@ def say(f):
     h, t, o = f["headline"], f["headline"]["tune"], f["headline"]["holdout"]
     lines = say_page(f) + [
         f"Map {f['map']}, built {f['built']}: {f['games']} games, {f['rounds']} rounds, {f['rounds_with_push']} with a push, {f['fair_rounds']} fair rounds.",
-        f"Rules: {pushes.ARRIVE_COUNT} attackers within {pushes.ARRIVE_RADIUS // 100} m of a site is a push. A defender cast within {pushes.RESPONSE_RADIUS // 100} m "
+        f"Rules: {pushes.ARRIVE_COUNT} attackers within {pushes.ARRIVE_RADIUS // 100} m of a site, at least {pushes.ON_SITE_COUNT} of them within "
+        f"{pushes.ON_SITE_RADIUS // 100} m, is a push. A defender cast within {pushes.RESPONSE_RADIUS // 100} m "
         f"in the {pushes.RESPONSE_WINDOW} seconds before is a response. Time groups cut at {pushes.GROUPS[0][2]} and {pushes.GROUPS[1][2]} seconds. Ranges are 95% ranges.",
         f"No plant in {f['no_plant_rounds']} rounds, and in {f['wiped_rounds']} of those the attackers won anyway. {f['turned_back_rounds']} pushes turned back.",
         f"Older rounds: {f['tune_rounds']} pushes ({f['fair_tune_rounds']} fair). Held out from {f['holdout_from']}: {f['holdout_rounds']} pushes ({f['fair_holdout_rounds']} fair).",

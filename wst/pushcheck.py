@@ -129,7 +129,7 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>Push rule check</title>
 section{margin:32px 0;padding-bottom:24px;border-bottom:1px solid #ccc}label{margin-right:24px;font-size:18px}
 button{font-size:18px;padding:10px 18px}input[type=text]{width:60%}</style>
 <h1>Push rule check: 20 real rounds</h1>
-<p>The rule says a push arrives the first moment 3 living attackers stand within 22 m of a site centre.
+<p>The rule says a push arrives the first moment 3 living attackers stand within 22 m of a site centre and at least one of them within 13 m.
 Each drawing shows one real round at the second the rule chose.</p>
 <ul><li>Yellow circle: the site the rule chose, 22 m around its centre. Grey circles: the other sites.</li>
 <li>Red dots: living attackers at that second. A white ring means inside the yellow circle. A faint red dot is a last known spot from earlier.</li>
