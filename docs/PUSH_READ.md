@@ -2,7 +2,7 @@
 
 Written and committed before any answer exists. December 31, 2026.
 
-**What is checked.** The rule says a push arrives the first moment 3 living attackers stand within 22 m of a site. `make pushcheck` draws 20 real rounds at the second the rule chose, picked with a fixed seed and spread over every site and time group.
+**What is checked.** The rule then said a push arrives the first moment 3 living attackers stand within 22 m of a site. `make pushcheck` draws 20 real rounds at the second the rule chose, picked with a fixed seed and spread over every site and time group.
 
 **Who looks.** Two AI models from different companies, not a person, and every place that shows the number says so. Each looks at every drawing alone and never sees the other's answers. They are told what the marks in the drawing mean and nothing about which answer would help this project.
 
@@ -46,3 +46,29 @@ For each drawing answer one of:
 Do not read or write any other files. Do not run code on the images. Judge by looking.
 Reply with only a JSON array of 20 objects, in order, like {"round": 1, "answer": "right", "why": "one short sentence"}.
 ```
+
+## Third reading: the new rule on new rounds. Plan, January 2, 2027
+
+Written and committed before any of these drawings exists.
+
+**Why.** Both readings above were of the old rule, and it did not pass. The usual reason was that it fired while the attackers were still at the edge of the circle. The rule is now stricter: 3 living attackers within 22 m of the site centre, and at least one of them within 13 m, which is where 99 of 100 plants on Haven go down.
+
+**Which rounds.** 20 rounds nobody has looked at. The new rule was chosen on series with an odd number, so these come from series with an even number only, and the 20 rounds read on December 31 are left out. Seed 20270112, chosen before any draw. They are spread over every site and time group as before. This is the exact draw:
+
+```python
+import json
+from wst import pushcheck
+
+read = {(r["series"], r["game"], r["round"]) for r in json.load(open("docs/pushcheck_2026-12-31.json"))}
+pool = lambda rows: [r for r in rows if int(r["series"]) % 2 == 0
+                     and (str(r["series"]), str(r["game"]), str(r["round"])) not in read]
+pick = pushcheck.pick
+pushcheck.pick = lambda rows: pick(pool(rows), seed=20270112)
+pushcheck.main()
+```
+
+**What stays the same.** The drawings, with no mark for the 13 m, so readers judge the arrival and not the ring. Two AI models from different companies, each alone, each in an empty folder with only the 20 drawings: claude-opus-5-6 (Anthropic) and gpt-6-sol (OpenAI). The question is the one above, word for word, except the sentence that states the rule. A round is right only when both say `right`, and `unsure` counts as not right.
+
+**The pass mark.** 16 of 20.
+
+**One reading.** The first full set of 20 answers from each model is final. A call that breaks and gives no answers may be made again. No round is swapped, and the result is published whichever way it comes out. The answers go in `docs/push_read_2027.csv`.

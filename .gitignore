@@ -42,5 +42,6 @@ spike/out/
 dist/
 # marks on single rounds carry match ids, so they stay on this machine until the owner decides
 docs/pushcheck.json
+docs/pushcheck_2026-12-31.json
 docs/inspo/
 docs/style.json
